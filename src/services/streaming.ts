@@ -1,19 +1,19 @@
 import { StreamingServer } from '@/types';
 
 export const STREAMING_SERVERS: StreamingServer[] = [
+   {
+    id: 'vidlink',
+    name: 'VidLink (Multi-Sub)',
+    badge: 'Multi-Audio',
+    getMovieUrl: (tmdbId) => `https://vidlink.pro/movie/${tmdbId}`,
+    getTvUrl: (tmdbId, season, episode) => `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`,
+  },
   {
     id: 'vidapi',
     name: 'VidAPI (Fast)',
     badge: 'HD 1080p',
     getMovieUrl: (tmdbId) => `https://vaplayer.ru/embed/movie/${tmdbId}`,
     getTvUrl: (tmdbId, season, episode) => `https://vaplayer.ru/embed/tv/${tmdbId}/${season}/${episode}`,
-  },
-  {
-    id: 'vidlink',
-    name: 'VidLink (Multi-Sub)',
-    badge: 'Multi-Audio',
-    getMovieUrl: (tmdbId) => `https://vidlink.pro/movie/${tmdbId}`,
-    getTvUrl: (tmdbId, season, episode) => `https://vidlink.pro/tv/${tmdbId}/${season}/${episode}`,
   },
   {
     id: 'vidsrc',
