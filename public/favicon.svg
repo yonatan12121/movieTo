@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="faviconBell" x1="10" y1="10" x2="54" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1CB7FF" />
+      <stop offset="60%" stop-color="#1DD171" />
+      <stop offset="100%" stop-color="#2FF58B" />
+    </linearGradient>
+    <linearGradient id="faviconTentacle" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1CB7FF" />
+      <stop offset="100%" stop-color="#2FF58B" />
+    </linearGradient>
+  </defs>
+
+  <rect width="64" height="64" rx="16" fill="#0A0D14" />
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="#1CB7FF" stroke-opacity="0.35" stroke-width="2" />
+  <circle cx="32" cy="26" r="18" fill="#1CB7FF" fill-opacity="0.25" />
+
+  <path
+    d="M14 30C14 17.5 22 10 32 10C42 10 50 17.5 50 30C50 32.5 47 33.5 44 32.5C41 31.5 38 33 35 32C32 31 30 31 28 32C25 33 22 31.5 19 32.5C16 33.5 14 32.5 14 30Z"
+    fill="url(#faviconBell)"
+  />
+
+  <path
+    d="M20 23C22 15 27 13 32 13C37 13 42 15 44 23C40 20 36 21 32 19C28 21 24 20 20 23Z"
+    fill="#FFFFFF"
+    fill-opacity="0.5"
+  />
+
+  <path d="M29 32C28 38 31 44 30 52C29 56 31 59 30 61" stroke="url(#faviconTentacle)" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M35 32C36 38 33 44 34 52C35 56 33 59 34 61" stroke="url(#faviconTentacle)" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M22 33C21 39 25 46 22 53" stroke="#1CB7FF" stroke-width="1.8" stroke-linecap="round" />
+  <path d="M42 33C43 39 39 46 42 53" stroke="#2FF58B" stroke-width="1.8" stroke-linecap="round" />
+
+  <circle cx="26" cy="42" r="1.2" fill="#2FF58B" />
+  <circle cx="38" cy="44" r="1.2" fill="#1CB7FF" />
+</svg>

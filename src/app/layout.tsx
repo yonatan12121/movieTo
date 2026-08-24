@@ -8,6 +8,14 @@ export const metadata: Metadata = {
   title: 'TomocoTV - Watch Movies & TV Shows Online in HD',
   description:
     'TomocoTV is your modern movie & TV series streaming platform. Watch unlimited trending movies, TV shows, and anime in HD quality with fast streaming servers.',
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
 
 export default function RootLayout({
