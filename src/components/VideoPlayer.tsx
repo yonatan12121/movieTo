@@ -8,9 +8,11 @@ import {
   Minimize2,
   Sparkles,
   Zap,
+  Shield,
 } from 'lucide-react';
 import { STREAMING_SERVERS, getDefaultServer } from '@/services/streaming';
 import { StreamingServer } from '@/types';
+import { useAdBlock, FILTERING_MODES } from '@/context/AdBlockContext';
 
 interface VideoPlayerProps {
   tmdbId: number | string;
@@ -29,10 +31,13 @@ export default function VideoPlayer({
   title,
   imdbId,
 }: VideoPlayerProps) {
+  const { mode, blockedCount, toggleModal } = useAdBlock();
   const [selectedServer, setSelectedServer] = useState<StreamingServer>(getDefaultServer());
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
+
+  const currentModeInfo = FILTERING_MODES[mode];
 
   // Compute embed URL
   const embedUrl =
@@ -63,7 +68,7 @@ export default function VideoPlayer({
 
   return (
     <div className={`w-full transition-all duration-300 ${isTheaterMode ? 'max-w-full' : 'max-w-6xl'} mx-auto`}>
-      {/* Top Server Selection Toolbar - MovieBox Style */}
+      {/* Top Server Selection Toolbar */}
       <div className="bg-[#10141e]/95 border border-zinc-800 rounded-t-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-emerald-500/20 text-cyan-400 border border-cyan-500/30">
@@ -108,8 +113,26 @@ export default function VideoPlayer({
           })}
         </div>
 
-        {/* Player Controls */}
+        {/* Player Controls & AdBlock Quick Trigger */}
         <div className="flex items-center gap-2 ml-auto">
+          <button
+            onClick={toggleModal}
+            title={`AdBlock Shield: ${currentModeInfo.name} Mode (${blockedCount} Protected)`}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#151a26] hover:bg-[#1f2638] text-xs font-bold text-zinc-300 hover:text-white border border-cyan-500/30 transition-all shadow-sm"
+          >
+            <div
+              className={`w-4 h-4 rounded-sm flex items-center justify-center text-white ${
+                mode !== 'off' ? 'bg-[#dc2626]' : 'bg-zinc-600'
+              }`}
+            >
+              <Shield className="w-3 h-3 fill-white" />
+            </div>
+            <span className="hidden sm:inline font-semibold">Shield:</span>
+            <span style={{ color: currentModeInfo.color }} className="capitalize font-bold">
+              {currentModeInfo.label}
+            </span>
+          </button>
+
           <button
             onClick={handleReload}
             title="Reload Video Player"
@@ -150,12 +173,12 @@ export default function VideoPlayer({
         />
       </div>
 
-      {/* Helpful Tips */}
+      {/* Helpful Tips & Server Fallback Notice */}
       <div className="mt-3 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#10141e]/70 border border-zinc-800 text-xs text-zinc-400">
         <Zap className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-white font-semibold">TomocoTV Tip: </strong>
-          If a server is buffering or slow, click another server above (VidAPI, VidLink, VidSrc, EmbedSu). Subtitles and audio tracks can be selected directly inside the player settings.
+          <strong className="text-white font-semibold">TomocoTV Streaming: </strong>
+          If a stream is slow or buffering, tap another server button above (<span className="text-cyan-400 font-semibold">VidLink</span>, <span className="text-purple-400 font-semibold">EmbedSu</span>, <span className="text-emerald-400 font-semibold">VidAPI</span>, or <span className="text-amber-400 font-semibold">VidSrc</span>) to switch source instantly!
         </div>
       </div>
     </div>

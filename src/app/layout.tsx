@@ -3,6 +3,8 @@ import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { WatchlistProvider } from '@/context/WatchlistContext';
+import { AdBlockProvider } from '@/context/AdBlockContext';
+import UBlockModal from '@/components/UBlockModal';
 
 export const metadata: Metadata = {
   title: 'TomocoTV - Watch Movies & TV Shows Online in HD',
@@ -26,11 +28,14 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-[#0a0d14] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-cyan-500 selection:text-black">
-        <WatchlistProvider>
-          <Navbar />
-          <main className="flex-1 w-full">{children}</main>
-          <Footer />
-        </WatchlistProvider>
+        <AdBlockProvider>
+          <WatchlistProvider>
+            <Navbar />
+            <main className="flex-1 w-full">{children}</main>
+            <Footer />
+            <UBlockModal />
+          </WatchlistProvider>
+        </AdBlockProvider>
       </body>
     </html>
   );

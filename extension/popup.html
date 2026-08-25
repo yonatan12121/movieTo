@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TomocoTV Shield</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      width: 280px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #1a1e28;
+      color: #e2e8f0;
+      user-select: none;
+    }
+    .header {
+      background-color: #242938;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #32384a;
+    }
+    .logo-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #1CB7FF 0%, #2FF58B 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #000;
+      font-weight: 900;
+      font-size: 11px;
+    }
+    .title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+    }
+    .status-badge {
+      font-size: 10px;
+      font-weight: bold;
+      padding: 2px 6px;
+      border-radius: 9999px;
+      background-color: rgba(47, 245, 139, 0.2);
+      color: #2FF58B;
+      border: 1px solid rgba(47, 245, 139, 0.4);
+    }
+    .content {
+      padding: 16px;
+      text-align: center;
+    }
+    .power-btn {
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #1CB7FF 0%, #2FF58B 100%);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 8px auto 14px;
+      box-shadow: 0 0 20px rgba(28, 183, 255, 0.4);
+      transition: transform 0.2s;
+    }
+    .power-btn:hover {
+      transform: scale(1.05);
+    }
+    .power-icon {
+      width: 32px;
+      height: 32px;
+      stroke: #000;
+      stroke-width: 3;
+      fill: none;
+    }
+    .mode-label {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .mode-val {
+      font-size: 15px;
+      font-weight: bold;
+      color: #1CB7FF;
+      margin-top: 2px;
+    }
+    .stats {
+      margin-top: 14px;
+      padding: 10px;
+      background-color: #12151c;
+      border-radius: 12px;
+      font-size: 11px;
+      color: #94a3b8;
+      border: 1px solid #2d3345;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo-container">
+      <div class="logo-badge">🛡️</div>
+      <div class="title">TomocoTV Shield</div>
+    </div>
+    <div class="status-badge">ACTIVE</div>
+  </div>
+  <div class="content">
+    <button class="power-btn" id="toggleBtn" title="Toggle Shield">
+      <svg class="power-icon" viewBox="0 0 24 24">
+        <path d="M12 2v10M18.4 6.6a9 9 0 1 1-12.8 0" stroke-linecap="round" />
+      </svg>
+    </button>
+    <div class="mode-label">Protection Mode</div>
+    <div class="mode-val">Optimal (Zero Popups)</div>
+    <div class="stats">
+      Intercepting cross-origin click-jackers, <code>window.open</code>, and popunders in MAIN world.
+    </div>
+  </div>
+</body>
+</html>
