@@ -1,24 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import {
-  Server,
-  RotateCw,
-  Maximize2,
-  Minimize2,
-  Sparkles,
-  Zap,
-} from 'lucide-react';
-import { STREAMING_SERVERS, getDefaultServer } from '@/services/streaming';
+import { Server, RotateCw, Maximize2, Minimize2, Sparkles, Zap, Shield } from 'lucide-react';
+import { STREAMING_SERVERS } from '@/services/streaming';
 import { StreamingServer } from '@/types';
+import { useAdBlock, FILTERING_MODES } from '@/context/AdBlockContext';
 
 interface VideoPlayerProps {
-  tmdbId: number | string;
+  tmdbId: number;
   type: 'movie' | 'tv';
   season?: number;
   episode?: number;
   title?: string;
-  imdbId?: string;
 }
 
 export default function VideoPlayer({
@@ -26,19 +19,20 @@ export default function VideoPlayer({
   type,
   season = 1,
   episode = 1,
-  title,
-  imdbId,
+  title = 'Movie/Show',
 }: VideoPlayerProps) {
-  const [selectedServer, setSelectedServer] = useState<StreamingServer>(getDefaultServer());
+  const [selectedServer, setSelectedServer] = useState<StreamingServer>(STREAMING_SERVERS[0]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
 
-  // Compute embed URL
+  const { mode, getSandboxAttributes, toggleModal, blockedCount } = useAdBlock();
+  const currentModeInfo = FILTERING_MODES[mode];
+
   const embedUrl =
     type === 'movie'
-      ? selectedServer.getMovieUrl(tmdbId, imdbId)
-      : selectedServer.getTvUrl(tmdbId, season, episode, imdbId);
+      ? selectedServer.getMovieUrl(tmdbId)
+      : selectedServer.getTvUrl(tmdbId, season, episode);
 
   const handleServerChange = (server: StreamingServer) => {
     if (server.id === selectedServer.id) return;
@@ -61,9 +55,11 @@ export default function VideoPlayer({
     setIframeKey((prev) => prev + 1);
   }, [tmdbId, type, season, episode]);
 
+  const sandboxAttrs = getSandboxAttributes();
+
   return (
     <div className={`w-full transition-all duration-300 ${isTheaterMode ? 'max-w-full' : 'max-w-6xl'} mx-auto`}>
-      {/* Top Server Selection Toolbar - MovieBox Style */}
+      {/* Top Server Selection & AdBlock Shield Toolbar */}
       <div className="bg-[#10141e]/95 border border-zinc-800 rounded-t-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-emerald-500/20 text-cyan-400 border border-cyan-500/30">
@@ -108,8 +104,27 @@ export default function VideoPlayer({
           })}
         </div>
 
-        {/* Player Controls */}
+        {/* Player Controls & uBlock Origin Shield Quick Button */}
         <div className="flex items-center gap-2 ml-auto">
+          {/* AdBlock Shield Quick Trigger */}
+          <button
+            onClick={toggleModal}
+            title={`AdBlock Shield: ${currentModeInfo.name} Mode (${blockedCount} Protected)`}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#151a26] hover:bg-[#1f2638] text-xs font-bold text-zinc-300 hover:text-white border border-cyan-500/30 transition-all shadow-sm"
+          >
+            <div
+              className={`w-4 h-4 rounded-sm flex items-center justify-center text-white ${
+                mode !== 'off' ? 'bg-[#dc2626]' : 'bg-zinc-600'
+              }`}
+            >
+              <Shield className="w-3 h-3 fill-white" />
+            </div>
+            <span className="hidden sm:inline font-semibold">Shield:</span>
+            <span style={{ color: currentModeInfo.color }} className="capitalize font-bold">
+              {currentModeInfo.label}
+            </span>
+          </button>
+
           <button
             onClick={handleReload}
             title="Reload Video Player"
@@ -127,7 +142,7 @@ export default function VideoPlayer({
         </div>
       </div>
 
-      {/* Video Container (16:9 Aspect Ratio) */}
+      {/* Video Container (16:9 Aspect Ratio) with HTML5 AdBlock Sandboxing */}
       <div className="relative aspect-video w-full bg-black border-x border-b border-zinc-800 rounded-b-2xl overflow-hidden shadow-2xl">
         {/* Loading Overlay */}
         {isLoading && (
@@ -138,24 +153,25 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Video Embed Iframe */}
+        {/* Video Embed Iframe protected by AdBlock Sandboxing */}
         <iframe
-          key={`${iframeKey}-${embedUrl}`}
+          key={`${iframeKey}-${embedUrl}-${mode}`}
           src={embedUrl}
           title={title ? `${title} Player` : 'Video Player'}
           onLoad={handleIframeLoad}
+          sandbox={sandboxAttrs}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
           allowFullScreen
           className="absolute inset-0 w-full h-full border-0"
         />
       </div>
 
-      {/* Helpful Tips */}
+      {/* Helpful Tips & AdBlock Shield Status */}
       <div className="mt-3 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#10141e]/70 border border-zinc-800 text-xs text-zinc-400">
         <Zap className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-white font-semibold">TomocoTV Tip: </strong>
-          If a server is buffering or slow, click another server above (VidAPI, VidLink, VidSrc, EmbedSu). Subtitles and audio tracks can be selected directly inside the player settings.
+          <strong className="text-white font-semibold">TomocoTV Shield Active: </strong>
+          Volume, play, and timeline clicks are protected by HTML5 Sandboxing (Filtering mode: <span style={{ color: currentModeInfo.color }} className="font-bold uppercase">{currentModeInfo.label}</span>). If a server is buffering or slow, click another server above (VidAPI, VidLink, VidSrc, EmbedSu).
         </div>
       </div>
     </div>

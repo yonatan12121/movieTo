@@ -13,14 +13,17 @@ import {
   X,
   Compass,
   Sparkles,
+  Shield,
 } from 'lucide-react';
 import { useWatchlist } from '@/context/WatchlistContext';
+import { useAdBlock, FILTERING_MODES } from '@/context/AdBlockContext';
 import SearchBar from './SearchBar';
 import JellyfishLogo from './JellyfishLogo';
 
 export default function Navbar() {
   const pathname = usePathname();
   const { watchlist } = useWatchlist();
+  const { mode, blockedCount, toggleModal } = useAdBlock();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -46,6 +49,8 @@ export default function Navbar() {
       badge: watchlist.length > 0 ? watchlist.length : undefined,
     },
   ];
+
+  const currentModeInfo = FILTERING_MODES[mode];
 
   return (
     <header
@@ -99,12 +104,41 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Search & Mobile Actions */}
-          <div className="flex items-center gap-3">
+          {/* Search, uBlock Shield & Mobile Actions */}
+          <div className="flex items-center gap-2.5 sm:gap-3">
             {/* Desktop Search Bar */}
-            <div className="hidden sm:block w-64 lg:w-80">
+            <div className="hidden sm:block w-52 md:w-64 lg:w-72">
               <SearchBar />
             </div>
+
+            {/* uBlock Origin Lite Style Shield Button */}
+            <button
+              onClick={toggleModal}
+              title={`AdBlock Shield: ${currentModeInfo.name} Mode (${blockedCount} Blocked)`}
+              className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border shadow-sm ${
+                mode !== 'off'
+                  ? 'bg-[#181d2a] hover:bg-[#202738] text-white border-cyan-500/40 shadow-cyan-500/15 hover:border-cyan-400'
+                  : 'bg-zinc-900/80 text-zinc-400 hover:text-white border-zinc-800'
+              }`}
+            >
+              <div
+                className={`w-5 h-5 rounded-md flex items-center justify-center text-white ${
+                  mode !== 'off'
+                    ? 'bg-gradient-to-tr from-[#991b1b] to-[#dc2626] shadow-sm'
+                    : 'bg-zinc-700'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5 fill-white" />
+              </div>
+              <span className="hidden lg:inline text-[11px] font-bold">
+                {currentModeInfo.name}
+              </span>
+              {blockedCount > 0 && mode !== 'off' && (
+                <span className="px-1.5 py-0.2 rounded-full bg-[#3b82f6] text-white text-[10px] font-black leading-tight shadow-xs">
+                  {blockedCount}
+                </span>
+              )}
+            </button>
 
             {/* Mobile Search Button */}
             <button
