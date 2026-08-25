@@ -143,6 +143,21 @@ export default function UBlockModal() {
               </span>
             </div>
 
+            <a
+              href="https://github.com/yonatan12121/movieTo/tree/adblocker/extension"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-zinc-300 hover:text-white hover:bg-[#252b3a] transition-colors text-left text-xs group"
+            >
+              <div className="flex items-center gap-3">
+                <Shield className="w-4 h-4 text-purple-400 group-hover:scale-110 transition-transform" />
+                <span>Companion Browser Extension</span>
+              </div>
+              <span className="text-[10px] font-bold px-1.5 py-0.5 bg-purple-500/20 text-purple-300 rounded border border-purple-500/30">
+                MV3
+              </span>
+            </a>
+
             <button
               onClick={() => {
                 if (typeof window !== 'undefined') window.location.reload();
