@@ -5,6 +5,7 @@ import { Server, RotateCw, Maximize2, Minimize2, Sparkles, Zap, Shield } from 'l
 import { STREAMING_SERVERS } from '@/services/streaming';
 import { StreamingServer } from '@/types';
 import { useAdBlock, FILTERING_MODES } from '@/context/AdBlockContext';
+import ClickShieldOverlay from './ClickShieldOverlay';
 
 interface VideoPlayerProps {
   tmdbId: number;
@@ -163,6 +164,9 @@ export default function VideoPlayer({
           allowFullScreen
           className="absolute inset-0 w-full h-full border-0"
         />
+
+        {/* Click Shield Membrane - Intercepts first-click popunder triggers */}
+        <ClickShieldOverlay serverName={selectedServer.name} />
       </div>
 
       {/* Helpful Tips & AdBlock Shield Status */}
