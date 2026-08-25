@@ -5,7 +5,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||popads.net^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -14,7 +14,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||propellerads.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -23,7 +23,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||monetag.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -32,7 +32,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||adsterra.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -41,7 +41,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||exoclick.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -50,7 +50,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||trafficjunky.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -59,7 +59,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||hilltopads.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -68,7 +68,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||clickadu.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -77,7 +77,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||adcash.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -86,7 +86,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||onclickperf.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -95,7 +95,7 @@
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||onclickalgo.com^",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "image", "other"]
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "websocket", "image", "other"]
     }
   },
   {
@@ -103,8 +103,17 @@
     "priority": 1,
     "action": { "type": "block" },
     "condition": {
-      "urlFilter": "*popunder*",
-      "resourceTypes": ["script", "xmlhttprequest", "sub_frame", "main_frame", "other"]
+      "urlFilter": "||bet365.com^",
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "other"]
+    }
+  },
+  {
+    "id": 13,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||1xbet.com^",
+      "resourceTypes": ["main_frame", "sub_frame", "script", "xmlhttprequest", "other"]
     }
   }
 ]
