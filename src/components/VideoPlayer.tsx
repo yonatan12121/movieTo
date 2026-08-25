@@ -153,13 +153,12 @@ export default function VideoPlayer({
           </div>
         )}
 
-        {/* Video Embed Iframe protected by AdBlock Sandboxing */}
+        {/* Video Embed Iframe protected by Service Worker & Scriptlet Defusers */}
         <iframe
-          key={`${iframeKey}-${embedUrl}-${mode}`}
+          key={`${iframeKey}-${embedUrl}`}
           src={embedUrl}
           title={title ? `${title} Player` : 'Video Player'}
           onLoad={handleIframeLoad}
-          sandbox={sandboxAttrs}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
           allowFullScreen
           className="absolute inset-0 w-full h-full border-0"
@@ -170,8 +169,8 @@ export default function VideoPlayer({
       <div className="mt-3 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#10141e]/70 border border-zinc-800 text-xs text-zinc-400">
         <Zap className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-white font-semibold">TomocoTV Shield Active: </strong>
-          Volume, play, and timeline clicks are protected by HTML5 Sandboxing (Filtering mode: <span style={{ color: currentModeInfo.color }} className="font-bold uppercase">{currentModeInfo.label}</span>). If a server is buffering or slow, click another server above (VidAPI, VidLink, VidSrc, EmbedSu).
+          <strong className="text-white font-semibold">TomocoTV In-Site AdBlock Active: </strong>
+          Protected by Service Worker Network Filter & Popunder Defuser (Filtering mode: <span style={{ color: currentModeInfo.color }} className="font-bold uppercase">{currentModeInfo.label}</span>). If a server is slow, click another server above (VidLink, VidAPI, VidSrc, EmbedSu).
         </div>
       </div>
     </div>

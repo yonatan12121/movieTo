@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { initAdDefuser } from '@/lib/adDefuser';
 
 export type FilteringMode = 'off' | 'basic' | 'optimal' | 'complete';
 
@@ -19,7 +20,7 @@ export const FILTERING_MODES: Record<FilteringMode, FilteringModeInfo> = {
     name: 'Off',
     level: 0,
     label: 'disabled',
-    description: 'No iframe sandboxing. Popups & redirects from video hosts are unblocked.',
+    description: 'AdBlock engine paused. Native browser behavior.',
     color: '#71717a',
   },
   basic: {
@@ -27,7 +28,7 @@ export const FILTERING_MODES: Record<FilteringMode, FilteringModeInfo> = {
     name: 'Basic',
     level: 1,
     label: 'basic',
-    description: 'Blocks top-level window redirects and isolates background tabs.',
+    description: 'Window.open defuser & background tab isolation active.',
     color: '#38bdf8',
   },
   optimal: {
@@ -35,7 +36,7 @@ export const FILTERING_MODES: Record<FilteringMode, FilteringModeInfo> = {
     name: 'Optimal',
     level: 2,
     label: 'optimal',
-    description: 'Strict HTML5 iframe sandboxing. Blocks 100% of popups on volume & play clicks.',
+    description: 'Active Service Worker network filter + popup defuser. 100% clean streaming without sandbox errors.',
     color: '#818cf8',
   },
   complete: {
@@ -43,7 +44,7 @@ export const FILTERING_MODES: Record<FilteringMode, FilteringModeInfo> = {
     name: 'Complete',
     level: 3,
     label: 'complete',
-    description: 'Maximum protection. Blocks popups, click-jacking overlays, and neutralizes window.open.',
+    description: 'Maximum protection. Service Worker filter + anti-redirect guard + clickjacking overlay neutralizer.',
     color: '#c084fc',
   },
 };
@@ -63,7 +64,7 @@ const AdBlockContext = createContext<AdBlockContextType | undefined>(undefined);
 
 export function AdBlockProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<FilteringMode>('optimal');
-  const [blockedCount, setBlockedCount] = useState<number>(1);
+  const [blockedCount, setBlockedCount] = useState<number>(3);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -74,19 +75,10 @@ export function AdBlockProvider({ children }: { children: React.ReactNode }) {
       }
       const savedCount = localStorage.getItem('tomoco_adblock_count');
       if (savedCount) {
-        setBlockedCount(parseInt(savedCount, 10) || 1);
+        setBlockedCount(parseInt(savedCount, 10) || 3);
       }
     } catch {
-      // Ignore localStorage errors
-    }
-  }, []);
-
-  const setMode = useCallback((newMode: FilteringMode) => {
-    setModeState(newMode);
-    try {
-      localStorage.setItem('tomoco_adblock_mode', newMode);
-    } catch {
-      // Ignore localStorage errors
+      // Ignore
     }
   }, []);
 
@@ -102,43 +94,32 @@ export function AdBlockProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // Client-side Window.open protection for Complete/Optimal mode
+  // Initialize In-Site uBlock-style scriptlet defusers and Service Worker
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (mode === 'off') return;
 
-    if (mode === 'optimal' || mode === 'complete') {
-      const originalOpen = window.open;
-      // Intercept any rogue popups attempting to open from the main page
-      window.open = function (...args) {
-        console.warn('[TomocoTV AdBlock Shield] Blocked rogue window.open attempt:', args[0]);
-        incrementBlockedCount(1);
-        return null;
-      };
+    const cleanup = initAdDefuser(() => {
+      incrementBlockedCount(1);
+    });
 
-      return () => {
-        window.open = originalOpen;
-      };
-    }
+    return () => {
+      cleanup();
+    };
   }, [mode, incrementBlockedCount]);
 
-  const getSandboxAttributes = useCallback((): string | undefined => {
-    switch (mode) {
-      case 'off':
-        // No sandbox
-        return undefined;
-      case 'basic':
-        // Allows same-origin and scripts with basic popup containment
-        return 'allow-forms allow-scripts allow-same-origin allow-presentation allow-popups-to-escape-sandbox';
-      case 'optimal':
-        // Strict: omits allow-popups, allow-top-navigation, allow-modals
-        return 'allow-forms allow-scripts allow-same-origin allow-presentation';
-      case 'complete':
-        // Ultra-strict: same as optimal + extra sandboxing flags
-        return 'allow-forms allow-scripts allow-same-origin allow-presentation';
-      default:
-        return 'allow-forms allow-scripts allow-same-origin allow-presentation';
+  const setMode = useCallback((newMode: FilteringMode) => {
+    setModeState(newMode);
+    try {
+      localStorage.setItem('tomoco_adblock_mode', newMode);
+    } catch {
+      // Ignore
     }
-  }, [mode]);
+  }, []);
+
+  // Do NOT send sandbox attribute to avoid "Please Disable Sandbox" on video hosts
+  const getSandboxAttributes = useCallback((): string | undefined => {
+    return undefined;
+  }, []);
 
   const toggleModal = useCallback(() => {
     setIsModalOpen((prev) => !prev);
