@@ -2,28 +2,18 @@ package com.tomocotv.app;
 
 import android.os.Bundle;
 import android.util.Log;
-import android.webkit.WebResourceRequest;
+import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "TomocoTV_Shield";
 
-    // Known ad & popunder domains to drop natively at the OS layer
-    private static final String[] AD_BLOCKLIST = new String[] {
-        "popads.net", "propellerads.com", "monetag.com", "adsterra.com",
-        "exoclick.com", "trafficjunky.com", "hilltopads.com", "clickadu.com",
-        "adcash.com", "onclickperf.com", "onclickalgo.com", "bet365.com",
-        "1xbet.com", "popunder"
-    };
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Access the underlying Capacitor Android WebView
         try {
             WebView webView = getBridge().getWebView();
             if (webView != null) {
@@ -33,13 +23,30 @@ public class MainActivity extends BridgeActivity {
                 settings.setSupportMultipleWindows(false);
                 settings.setJavaScriptCanOpenWindowsAutomatically(false);
 
-                // 2. Video & Media Optimization
+                // 2. CRITICAL FOR VIDEO EMBEDS: Enable Third-Party Cookies & Storage
+                // Embed iframes (VidLink, MegaCloud, VidSrc) require cookies to authenticate stream sessions
+                CookieManager cookieManager = CookieManager.getInstance();
+                cookieManager.setAcceptCookie(true);
+                cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+                // 3. Clean Chrome Mobile User-Agent (Strips WebView token to avoid provider bot blocks)
+                String originalUA = settings.getUserAgentString();
+                if (originalUA != null) {
+                    String cleanUA = originalUA.replace("; wv", "").replaceAll("Version/\\d+\\.\\d+\\s*", "");
+                    settings.setUserAgentString(cleanUA);
+                    Log.d(TAG, "Configured Clean User-Agent: " + cleanUA);
+                }
+
+                // 4. Video, Audio & Performance Optimizations
                 settings.setMediaPlaybackRequiresUserGesture(false);
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
                 settings.setLoadsImagesAutomatically(true);
+                settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                settings.setAllowFileAccess(true);
+                settings.setAllowContentAccess(true);
 
-                Log.d(TAG, "TomocoTV Native Hardened WebView Initialized Successfully");
+                Log.d(TAG, "TomocoTV Native Hardened Video WebView Initialized Successfully");
             }
         } catch (Exception e) {
             Log.e(TAG, "Error configuring hardened WebView: " + e.getMessage());

@@ -173,8 +173,8 @@ export default function VideoPlayer({
       <div className="mt-3 flex items-start gap-2.5 p-3.5 rounded-xl bg-[#10141e]/70 border border-zinc-800 text-xs text-zinc-400">
         <Zap className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-white font-semibold">TomocoTV In-Site AdBlock Active: </strong>
-          Protected by Service Worker Network Filter & Popunder Defuser (Filtering mode: <span style={{ color: currentModeInfo.color }} className="font-bold uppercase">{currentModeInfo.label}</span>). If a server is slow, click another server above (VidLink, VidAPI, VidSrc, EmbedSu).
+          <strong className="text-white font-semibold">TomocoTV Streaming: </strong>
+          If a stream says &quot;Content Not Available&quot;, tap another server button above (<span className="text-cyan-400 font-semibold">MegaCloud</span>, <span className="text-emerald-400 font-semibold">UpCloud</span>, <span className="text-purple-400 font-semibold">EmbedSu</span>, or <span className="text-amber-400 font-semibold">VidSrc</span>) to switch source instantly!
         </div>
       </div>
     </div>
