@@ -1,9 +1,19 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Shield, Film, Compass, Sparkles } from 'lucide-react';
 import JellyfishLogo from './JellyfishLogo';
 
 export default function Footer() {
+  const pathname = usePathname();
+
+  // Hide consumer footer on admin dashboard
+  if (pathname?.startsWith('/admin')) {
+    return null;
+  }
+
   const genres = [
     { name: 'Action', href: '/browse?genre=28' },
     { name: 'Comedy', href: '/browse?genre=35' },
