@@ -35,11 +35,14 @@ import JellyfishLogo from '@/components/JellyfishLogo';
 import { AnalyticsSummary, AnalyticsEvent } from '@/types/analytics';
 
 const STORAGE_AUTH_KEY = 'tomoco_admin_token';
+const STORAGE_UNLOCKED_KEY = 'tomoco_admin_unlocked';
 
 export default function AdminPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isStealthUnlocked, setIsStealthUnlocked] = useState(false);
+  const [knockCount, setKnockCount] = useState(0);
   const [token, setToken] = useState<string | null>(null);
   const [authError, setAuthError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -52,18 +55,58 @@ export default function AdminPage() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'streams' | 'traffic' | 'activity'>('overview');
 
-  // Check existing session token on mount
+  // Check existing session token or stealth unlock on mount
   useEffect(() => {
     try {
       const savedToken = sessionStorage.getItem(STORAGE_AUTH_KEY);
+      const unlocked = sessionStorage.getItem(STORAGE_UNLOCKED_KEY);
+      
+      // Check query parameter secret key or portal flag: ?key=... or ?portal=true
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('portal') === 'true' || params.get('key') || params.get('unlock') === 'true') {
+          setIsStealthUnlocked(true);
+          sessionStorage.setItem(STORAGE_UNLOCKED_KEY, 'true');
+        }
+      }
+
+      if (unlocked === 'true') {
+        setIsStealthUnlocked(true);
+      }
+
       if (savedToken) {
         setToken(savedToken);
         setIsAuthenticated(true);
+        setIsStealthUnlocked(true);
       }
     } catch {
       // Ignore
     }
   }, []);
+
+  // Global stealth keyboard listener: Ctrl + Shift + A or Cmd + Shift + A
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        e.preventDefault();
+        setIsStealthUnlocked(true);
+        sessionStorage.setItem(STORAGE_UNLOCKED_KEY, 'true');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Secret knock handler (clicking 404 heading 5 times)
+  const handleKnock = () => {
+    const nextCount = knockCount + 1;
+    setKnockCount(nextCount);
+    if (nextCount >= 5) {
+      setIsStealthUnlocked(true);
+      sessionStorage.setItem(STORAGE_UNLOCKED_KEY, 'true');
+      setKnockCount(0);
+    }
+  };
 
   // Fetch summary data
   const fetchStats = useCallback(async (authToken?: string) => {
@@ -147,12 +190,14 @@ export default function AdminPage() {
     }
   };
 
-  // Handle Logout
+  // Handle Logout & Re-Cloak Portal
   const handleLogout = () => {
     setIsAuthenticated(false);
+    setIsStealthUnlocked(false);
     setToken(null);
     setSummary(null);
     sessionStorage.removeItem(STORAGE_AUTH_KEY);
+    sessionStorage.removeItem(STORAGE_UNLOCKED_KEY);
   };
 
   // Handle Data Reset
@@ -195,11 +240,39 @@ export default function AdminPage() {
     return `${Math.floor(diffHour / 24)}d ago`;
   };
 
-  // 1. LOGIN SCREEN
+  // 1. STEALTH 404 CLOAK (When unauthenticated & not unlocked)
+  if (!isAuthenticated && !isStealthUnlocked) {
+    return (
+      <div className="min-h-[75vh] flex flex-col items-center justify-center text-center px-4 py-20 select-none">
+        <button
+          onClick={handleKnock}
+          className="text-8xl sm:text-9xl font-black text-zinc-800/80 hover:text-zinc-700/80 tracking-tighter mb-4 transition-colors outline-none cursor-default active:scale-95"
+          title=""
+          tabIndex={-1}
+        >
+          404
+        </button>
+        <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mb-2">
+          Page Not Found
+        </h1>
+        <p className="text-xs text-zinc-400 max-w-sm mb-6 leading-relaxed">
+          The page you requested could not be found or has been moved.
+        </p>
+        <Link
+          href="/"
+          className="px-5 py-2.5 rounded-xl bg-[#131825] hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:text-white transition-all shadow-md"
+        >
+          Return to Homepage
+        </Link>
+      </div>
+    );
+  }
+
+  // 2. HARDENED PASSCODE LOGIN SCREEN
   if (!isAuthenticated) {
     return (
       <div className="min-h-[85vh] flex items-center justify-center px-4 py-16">
-        <div className="w-full max-w-md bg-[#10141e]/95 border border-cyan-500/30 rounded-3xl p-8 sm:p-10 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl relative overflow-hidden">
+        <div className="w-full max-w-md bg-[#10141e]/95 border border-cyan-500/30 rounded-3xl p-8 sm:p-10 shadow-2xl shadow-cyan-500/10 backdrop-blur-xl relative overflow-hidden animate-in fade-in zoom-in-95 duration-200">
           {/* Top accent glow */}
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#1CB7FF] via-[#2FF58B] to-[#1CB7FF]" />
 
@@ -271,8 +344,8 @@ export default function AdminPage() {
           </form>
 
           <div className="mt-8 pt-6 border-t border-zinc-800 text-center text-zinc-500 text-[11px] flex items-center justify-center gap-1.5">
-            <Shield className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Default passcode: <code className="text-zinc-300 font-mono">tomoco2026</code></span>
+            <Shield className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Protected by HMAC session signing & IP lockout rate limiting</span>
           </div>
         </div>
       </div>

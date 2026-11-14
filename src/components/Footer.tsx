@@ -125,15 +125,8 @@ export default function Footer() {
               Disclaimer: TomocoTV does not host any media files on its servers. All video streams are embedded from third-party services.
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <Link
-              href="/admin"
-              className="text-zinc-500 hover:text-cyan-400 transition-colors flex items-center gap-1 text-[11px]"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>Admin Console</span>
-            </Link>
-            <span>&copy; {new Date().getFullYear()} TomocoTV. All rights reserved.</span>
+          <div className="text-zinc-500 text-[11px]">
+            &copy; {new Date().getFullYear()} TomocoTV. All rights reserved.
           </div>
         </div>
       </div>

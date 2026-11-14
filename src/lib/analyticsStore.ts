@@ -60,6 +60,18 @@ function getData(): RawAnalyticsData {
   return inMemoryData;
 }
 
+function normalizeServerKey(server?: string): string {
+  if (!server) return 'vidlink';
+  const s = server.toLowerCase();
+  if (s.includes('vidlink')) return 'vidlink';
+  if (s.includes('embedsu') || s.includes('embed.su')) return 'embedsu';
+  if (s.includes('vidapi')) return 'vidapi';
+  if (s.includes('vidsrc')) return 'vidsrc';
+  if (s.includes('autoembed')) return 'autoembed';
+  if (s.includes('2embed')) return '2embed';
+  return s.replace(/[^a-z0-9]/g, '');
+}
+
 export function recordAnalyticsEvent(event: Omit<AnalyticsEvent, 'id' | 'timestamp'> & { timestamp?: number }): AnalyticsEvent {
   const data = getData();
   const fullEvent: AnalyticsEvent = {
@@ -169,7 +181,7 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     if (evt.type === 'play') {
       totalStreams++;
       if (evt.server) {
-        const sKey = evt.server.toLowerCase();
+        const sKey = normalizeServerKey(evt.server);
         serverCounts[sKey] = (serverCounts[sKey] || 0) + 1;
       }
       if (evt.mediaId && evt.title) {
@@ -191,7 +203,7 @@ export function getAnalyticsSummary(): AnalyticsSummary {
 
     // Server switch
     if (evt.type === 'server_change' && evt.server) {
-      const sKey = evt.server.toLowerCase();
+      const sKey = normalizeServerKey(evt.server);
       serverCounts[sKey] = (serverCounts[sKey] || 0) + 1;
     }
 
