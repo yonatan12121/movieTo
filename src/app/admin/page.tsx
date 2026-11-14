@@ -30,9 +30,11 @@ import {
   Layers,
   ArrowUpRight,
   AlertTriangle,
+  MapPin,
 } from 'lucide-react';
 import JellyfishLogo from '@/components/JellyfishLogo';
 import { AnalyticsSummary, AnalyticsEvent } from '@/types/analytics';
+import { getCountryFlag } from '@/lib/geoUtils';
 
 const STORAGE_AUTH_KEY = 'tomoco_admin_token';
 const STORAGE_UNLOCKED_KEY = 'tomoco_admin_unlocked';
@@ -54,6 +56,17 @@ export default function AdminPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'streams' | 'traffic' | 'activity'>('overview');
+  const [maskIp, setMaskIp] = useState(true);
+
+  const maskIpAddress = (ip?: string) => {
+    if (!ip) return '***';
+    if (ip === '127.0.0.1' || ip === '::1') return '127.0.0.1 (local)';
+    const parts = ip.split('.');
+    if (parts.length === 4) {
+      return `${parts[0]}.${parts[1]}.*.*`;
+    }
+    return ip.slice(0, 7) + '***';
+  };
 
   // Check existing session token or stealth unlock on mount
   useEffect(() => {
@@ -579,7 +592,7 @@ export default function AdminPage() {
           }`}
         >
           <Globe className="w-3.5 h-3.5" />
-          <span>Audience & Devices</span>
+          <span>Geography & Devices</span>
         </button>
 
         <button
@@ -797,74 +810,155 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 3: AUDIENCE & DEVICES */}
+      {/* TAB 3: GEOGRAPHY & DEVICES */}
       {activeTab === 'traffic' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Device Breakdown */}
-          <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
-            <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-              <Monitor className="w-4 h-4 text-cyan-400" />
-              <span>Device Types</span>
-            </h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
-                  <Monitor className="w-4 h-4 text-cyan-400" />
-                  <span>Desktop</span>
-                </div>
-                <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.desktop || 0}</span>
+        <div className="space-y-8">
+          {/* Top Row: Countries & Cities Breakdown */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {/* Countries Leaderboard */}
+            <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-cyan-400" />
+                  <span>Visitor Locations by Country</span>
+                </h3>
+                <span className="text-xs text-zinc-500 font-mono">GeoIP Edge</span>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
-                  <Smartphone className="w-4 h-4 text-emerald-400" />
-                  <span>Mobile</span>
+              {(!summary?.countryBreakdown || summary.countryBreakdown.length === 0) ? (
+                <div className="py-12 text-center text-xs text-zinc-500">
+                  No geographic data logged yet. Incoming traffic will map here automatically.
                 </div>
-                <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.mobile || 0}</span>
+              ) : (
+                <div className="space-y-3.5">
+                  {summary.countryBreakdown.map((c) => (
+                    <div key={c.code} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base leading-none">{c.flag}</span>
+                          <span className="font-bold text-white">{c.name}</span>
+                          <span className="text-[10px] text-zinc-500 font-mono uppercase">({c.code})</span>
+                        </div>
+                        <span className="font-mono text-zinc-300 font-bold">
+                          {c.count} hits <span className="text-cyan-400 font-normal">({c.percentage}%)</span>
+                        </span>
+                      </div>
+                      <div className="w-full h-2 bg-[#0a0d14] rounded-full overflow-hidden border border-zinc-800/80">
+                        <div
+                          style={{ width: `${Math.max(c.percentage, 3)}%` }}
+                          className="h-full bg-gradient-to-r from-[#1CB7FF] to-[#2FF58B] rounded-full transition-all duration-500"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Top Cities */}
+            <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-emerald-400" />
+                  <span>Top Cities & Regions</span>
+                </h3>
+                <span className="text-xs text-zinc-500 font-mono">Metro Areas</span>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
-                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
-                  <Tablet className="w-4 h-4 text-amber-400" />
-                  <span>Tablet</span>
+              {(!summary?.cityBreakdown || summary.cityBreakdown.length === 0) ? (
+                <div className="py-12 text-center text-xs text-zinc-500">
+                  City-level resolution will populate as visitors connect.
                 </div>
-                <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.tablet || 0}</span>
-              </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {summary.cityBreakdown.map((city, idx) => (
+                    <div
+                      key={`${city.name}-${idx}`}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#131825]/60 border border-zinc-800/80"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xs font-mono text-zinc-500">#{idx + 1}</span>
+                        <span className="text-xs font-bold text-zinc-200">{city.name}</span>
+                        <span className="text-[10px] text-zinc-500 font-mono uppercase">({city.country})</span>
+                      </div>
+                      <span className="text-xs font-mono text-emerald-400 px-2 py-0.5 bg-emerald-500/10 rounded-md font-bold">
+                        {city.count} hits
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Browser Breakdown */}
-          <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
-            <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-              <Globe className="w-4 h-4 text-emerald-400" />
-              <span>Browsers</span>
-            </h3>
-            <div className="space-y-3">
-              {Object.entries(summary?.browserBreakdown || {}).map(([b, cnt]) => (
-                <div key={b} className="flex items-center justify-between p-2.5 rounded-xl bg-[#131825] border border-zinc-800 text-xs">
-                  <span className="text-zinc-300 font-semibold">{b}</span>
-                  <span className="font-mono text-cyan-400 font-bold">{cnt}</span>
+          {/* Bottom Row: Devices, Browsers, Routes */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Device Breakdown */}
+            <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+              <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                <Monitor className="w-4 h-4 text-cyan-400" />
+                <span>Device Types</span>
+              </h3>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+                    <Monitor className="w-4 h-4 text-cyan-400" />
+                    <span>Desktop</span>
+                  </div>
+                  <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.desktop || 0}</span>
                 </div>
-              ))}
-            </div>
-          </div>
 
-          {/* Page Views by Route */}
-          <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
-            <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-              <Layers className="w-4 h-4 text-purple-400" />
-              <span>Top Page Routes</span>
-            </h3>
-            <div className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
-              {Object.entries(summary?.pageViewsByRoute || {})
-                .sort(([, a], [, b]) => b - a)
-                .slice(0, 10)
-                .map(([route, count]) => (
-                  <div key={route} className="flex items-center justify-between p-2 rounded-xl bg-[#131825]/60 border border-zinc-800 text-xs">
-                    <span className="text-zinc-300 font-mono truncate max-w-[180px]">{route}</span>
-                    <span className="font-mono text-white font-bold">{count}</span>
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+                    <Smartphone className="w-4 h-4 text-emerald-400" />
+                    <span>Mobile</span>
+                  </div>
+                  <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.mobile || 0}</span>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-[#131825] border border-zinc-800">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
+                    <Tablet className="w-4 h-4 text-amber-400" />
+                    <span>Tablet</span>
+                  </div>
+                  <span className="text-sm font-black text-white">{summary?.deviceBreakdown?.tablet || 0}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Browser Breakdown */}
+            <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+              <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-emerald-400" />
+                <span>Browsers</span>
+              </h3>
+              <div className="space-y-3">
+                {Object.entries(summary?.browserBreakdown || {}).map(([b, cnt]) => (
+                  <div key={b} className="flex items-center justify-between p-2.5 rounded-xl bg-[#131825] border border-zinc-800 text-xs">
+                    <span className="text-zinc-300 font-semibold">{b}</span>
+                    <span className="font-mono text-cyan-400 font-bold">{cnt}</span>
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* Page Views by Route */}
+            <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+              <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
+                <Layers className="w-4 h-4 text-purple-400" />
+                <span>Top Page Routes</span>
+              </h3>
+              <div className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
+                {Object.entries(summary?.pageViewsByRoute || {})
+                  .sort(([, a], [, b]) => b - a)
+                  .slice(0, 10)
+                  .map(([route, count]) => (
+                    <div key={route} className="flex items-center justify-between p-2 rounded-xl bg-[#131825]/60 border border-zinc-800 text-xs">
+                      <span className="text-zinc-300 font-mono truncate max-w-[180px]">{route}</span>
+                      <span className="font-mono text-white font-bold">{count}</span>
+                    </div>
+                  ))}
+              </div>
             </div>
           </div>
         </div>
@@ -873,17 +967,25 @@ export default function AdminPage() {
       {/* TAB 4: REAL-TIME ACTIVITY FEED */}
       {activeTab === 'activity' && (
         <div className="bg-[#10141e]/90 border border-zinc-800 rounded-3xl p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <Clock className="w-4 h-4 text-cyan-400" />
                 <span>Live Event Stream</span>
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Real-time chronological log of user interactions across TomocoTV
+                Real-time chronological log of user interactions, IP addresses, and locations across TomocoTV
               </p>
             </div>
-            <span className="text-xs text-zinc-500 font-mono">Last 50 events</span>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setMaskIp(!maskIp)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#131825] hover:bg-zinc-800 border border-zinc-700 text-zinc-300 transition-colors"
+              >
+                IP Privacy: <span className={maskIp ? 'text-amber-400' : 'text-emerald-400 font-mono'}>{maskIp ? 'Masked' : 'Full IP'}</span>
+              </button>
+              <span className="text-xs text-zinc-500 font-mono">Last 50 events</span>
+            </div>
           </div>
 
           {(!summary?.recentActivity || summary.recentActivity.length === 0) ? (
@@ -943,8 +1045,18 @@ export default function AdminPage() {
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-zinc-500 flex items-center gap-2 mt-0.5">
+                        <div className="text-[10px] text-zinc-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
                           <span>Visitor: <code className="font-mono text-zinc-400">{evt.visitorId.slice(0, 10)}</code></span>
+                          {evt.country && (
+                            <span className="text-zinc-300 font-medium">
+                              • {getCountryFlag(evt.country)} {evt.city && evt.city !== 'Unknown City' ? `${evt.city}, ` : ''}{evt.countryName || evt.country}
+                            </span>
+                          )}
+                          {evt.ip && (
+                            <span className="font-mono text-zinc-400">
+                              • IP: {maskIp ? maskIpAddress(evt.ip) : evt.ip}
+                            </span>
+                          )}
                           {evt.device && <span>• {evt.device}</span>}
                           {evt.browser && <span>• {evt.browser}</span>}
                         </div>

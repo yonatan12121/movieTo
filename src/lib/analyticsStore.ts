@@ -8,7 +8,10 @@ import {
   TopMediaItem,
   ServerUsage,
   SearchMetric,
+  CountryMetric,
+  CityMetric,
 } from '@/types/analytics';
+import { getCountryFlag, getCountryName } from '@/lib/geoUtils';
 
 const ANALYTICS_FILE_PATH = path.join(
   process.env.ANALYTICS_DATA_DIR || '/tmp',
@@ -122,6 +125,8 @@ export function getAnalyticsSummary(): AnalyticsSummary {
   const mediaPlayCounts: Record<string, { title: string; mediaType: 'movie' | 'tv'; plays: number; lastPlayed: number }> = {};
   const searchCounts: Record<string, { count: number; lastSearched: number }> = {};
   const pageViewsByRoute: Record<string, number> = {};
+  const countryCounts: Record<string, { count: number; name: string; flag: string }> = {};
+  const cityCounts: Record<string, { count: number; country: string }> = {};
 
   // Daily map: last 14 days
   const dailyMap: Record<string, { hits: number; visitors: Set<string>; streams: number; searches: number }> = {};
@@ -160,6 +165,30 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     }
     if (evt.browser) {
       browserBreakdown[evt.browser] = (browserBreakdown[evt.browser] || 0) + 1;
+    }
+
+    // Geographic Location
+    if (evt.country) {
+      const cCode = evt.country.toUpperCase();
+      if (!countryCounts[cCode]) {
+        countryCounts[cCode] = {
+          count: 0,
+          name: evt.countryName || getCountryName(cCode),
+          flag: getCountryFlag(cCode),
+        };
+      }
+      countryCounts[cCode].count++;
+    }
+
+    if (evt.city && evt.city !== 'Unknown City') {
+      const cityKey = `${evt.city}_${evt.country || 'XX'}`;
+      if (!cityCounts[cityKey]) {
+        cityCounts[cityKey] = {
+          count: 0,
+          country: evt.country || 'XX',
+        };
+      }
+      cityCounts[cityKey].count++;
     }
 
     // Route views
@@ -269,6 +298,28 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
+  // Format Countries & Cities
+  const totalGeoHits = Object.values(countryCounts).reduce((acc, c) => acc + c.count, 0);
+  const countryBreakdown: CountryMetric[] = Object.entries(countryCounts)
+    .map(([code, val]) => ({
+      code,
+      name: val.name,
+      count: val.count,
+      percentage: totalGeoHits > 0 ? Math.round((val.count / totalGeoHits) * 100) : 0,
+      flag: val.flag,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15);
+
+  const cityBreakdown: CityMetric[] = Object.entries(cityCounts)
+    .map(([key, val]) => ({
+      name: key.split('_')[0],
+      country: val.country,
+      count: val.count,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
+
   // Format Daily History
   const dailyHistory: DailyMetric[] = Object.entries(dailyMap).map(([date, val]) => ({
     date,
@@ -300,6 +351,8 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     activeUsersEstimate: activeVisitorsSet.size,
     deviceBreakdown,
     browserBreakdown,
+    countryBreakdown,
+    cityBreakdown,
     serverBreakdown,
     topMedia,
     topSearches,

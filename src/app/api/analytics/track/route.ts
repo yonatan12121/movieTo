@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { recordAnalyticsEvent } from '@/lib/analyticsStore';
 import { AnalyticsEventType } from '@/types/analytics';
+import { getClientIp, resolveGeoLocation } from '@/lib/geoUtils';
 
 function parseDevice(userAgent: string): 'desktop' | 'mobile' | 'tablet' {
   const ua = userAgent.toLowerCase();
@@ -26,12 +27,19 @@ export async function POST(req: NextRequest) {
     const device = parseDevice(userAgent);
     const browser = parseBrowser(userAgent);
 
+    const ip = getClientIp(req);
+    const geo = await resolveGeoLocation(req, ip);
+
     const type: AnalyticsEventType = body.type || 'pageview';
 
     recordAnalyticsEvent({
       type,
       path: body.path || '/',
       visitorId: body.visitorId || 'anon',
+      ip,
+      country: geo.country,
+      countryName: geo.countryName,
+      city: geo.city,
       userAgent,
       device,
       browser,

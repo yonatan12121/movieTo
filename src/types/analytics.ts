@@ -11,6 +11,10 @@ export interface AnalyticsEvent {
   timestamp: number;
   path: string;
   visitorId: string;
+  ip?: string;
+  country?: string;
+  countryName?: string;
+  city?: string;
   userAgent?: string;
   device?: 'desktop' | 'mobile' | 'tablet';
   browser?: string;
@@ -60,6 +64,20 @@ export interface SearchMetric {
   lastSearched: number;
 }
 
+export interface CountryMetric {
+  code: string;
+  name: string;
+  count: number;
+  percentage: number;
+  flag: string;
+}
+
+export interface CityMetric {
+  name: string;
+  country: string;
+  count: number;
+}
+
 export interface AnalyticsSummary {
   totalHits: number;
   uniqueVisitors: number;
@@ -76,6 +94,8 @@ export interface AnalyticsSummary {
     tablet: number;
   };
   browserBreakdown: Record<string, number>;
+  countryBreakdown: CountryMetric[];
+  cityBreakdown: CityMetric[];
   serverBreakdown: ServerUsage[];
   topMedia: TopMediaItem[];
   topSearches: SearchMetric[];
