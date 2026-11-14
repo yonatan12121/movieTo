@@ -4,11 +4,11 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const DEFAULT_API_KEY = '844dba0bfd8f3a4f3799f6130ef9e335';
 
 function getApiKey(): string {
-  return (
+  const key =
     process.env.NEXT_PUBLIC_TMDB_API_KEY ||
     process.env.TMDB_API_KEY ||
-    DEFAULT_API_KEY
-  );
+    DEFAULT_API_KEY;
+  return key.trim();
 }
 
 // Fallback dataset for build time / offline resilience

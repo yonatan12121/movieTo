@@ -60,7 +60,7 @@ export default async function TvPage({ params }: TvPageProps) {
         {tv.backdrop_path && (
           <div className="absolute inset-0 z-0">
             <Image
-              src={getImageUrl(tv.backdrop_path, 'original')}
+              src={getImageUrl(tv.backdrop_path, 'w1280')}
               alt={title}
               fill
               priority

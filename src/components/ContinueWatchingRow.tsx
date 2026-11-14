@@ -43,22 +43,28 @@ export default function ContinueWatchingRow() {
               className="group relative flex flex-col flex-shrink-0 w-52 sm:w-60 transition-all"
             >
               <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#131825] border border-zinc-800 shadow-md group-hover:border-cyan-500/40 group-hover:shadow-cyan-500/10">
-                {item.backdrop_path || item.poster_path ? (
+                {/* Fallback container underneath */}
+                <div className="absolute inset-0 w-full h-full bg-gradient-to-tr from-[#131825] to-[#0a0d14] flex flex-col items-center justify-center p-3 text-zinc-400 text-xs text-center font-bold">
+                  <Play className="w-6 h-6 text-cyan-400/50 mb-1" />
+                  <span className="line-clamp-2">{item.title}</span>
+                </div>
+
+                {(item.backdrop_path || item.poster_path) && (
                   <Image
                     src={getImageUrl(item.backdrop_path || item.poster_path, 'w500')}
                     alt={item.title}
                     fill
                     sizes="240px"
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
+                    onError={(e) => {
+                      const target = e.currentTarget;
+                      target.style.display = 'none';
+                    }}
+                    className="object-cover group-hover:scale-105 transition-transform duration-300 z-10"
                   />
-                ) : (
-                  <div className="w-full h-full bg-[#131825] flex items-center justify-center text-zinc-600 text-xs">
-                    {item.title}
-                  </div>
                 )}
 
                 {/* Gradient */}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d14]/90 via-transparent to-black/30" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0a0d14]/90 via-transparent to-black/30 z-20 pointer-events-none" />
 
                 {/* Remove button */}
                 <button

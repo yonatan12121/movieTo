@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { MediaItem, WatchHistoryItem } from '@/types';
+import { trackEvent } from '@/lib/analyticsClient';
 
 interface WatchlistContextType {
   watchlist: MediaItem[];
@@ -64,10 +65,20 @@ export function WatchlistProvider({ children }: { children: React.ReactNode }) {
       if (prev.some((m) => m.id === item.id)) return prev;
       return [item, ...prev];
     });
+    trackEvent('watchlist', {
+      action: 'add',
+      mediaId: item.id,
+      mediaType: item.media_type,
+      title: item.title || item.name,
+    });
   };
 
   const removeFromWatchlist = (id: number) => {
     setWatchlist((prev) => prev.filter((m) => m.id !== id));
+    trackEvent('watchlist', {
+      action: 'remove',
+      mediaId: id,
+    });
   };
 
   const isInWatchlist = (id: number) => {

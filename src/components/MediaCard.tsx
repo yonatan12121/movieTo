@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Play, Star, Bookmark, Film, Tv, Check } from 'lucide-react';
@@ -15,6 +15,7 @@ interface MediaCardProps {
 
 export default function MediaCard({ item, priority = false }: MediaCardProps) {
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
+  const [imageError, setImageError] = useState(false);
   const isSaved = isInWatchlist(item.id);
 
   const title = item.title || item.name || 'Untitled';
@@ -33,6 +34,8 @@ export default function MediaCard({ item, priority = false }: MediaCardProps) {
     }
   };
 
+  const imagePath = !imageError ? (item.poster_path || item.backdrop_path) : null;
+
   return (
     <div className="group relative flex flex-col flex-shrink-0 w-40 sm:w-48 md:w-52 transition-all duration-300">
       <Link
@@ -40,19 +43,21 @@ export default function MediaCard({ item, priority = false }: MediaCardProps) {
         className="block relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#131825] border border-zinc-800/80 shadow-md group-hover:shadow-2xl group-hover:border-cyan-500/40 group-hover:shadow-cyan-500/10 transition-all duration-300"
       >
         {/* Poster Image */}
-        {item.poster_path ? (
+        {imagePath ? (
           <Image
-            src={getImageUrl(item.poster_path, 'w500')}
+            src={getImageUrl(imagePath, 'w500')}
             alt={title}
             fill
             sizes="(max-width: 640px) 160px, (max-width: 768px) 192px, 208px"
             priority={priority}
+            onError={() => setImageError(true)}
             className="object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-zinc-600 bg-[#131825]">
-            {isTv ? <Tv className="w-10 h-10 mb-2" /> : <Film className="w-10 h-10 mb-2" />}
-            <span className="text-xs text-center font-medium line-clamp-2">{title}</span>
+          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-zinc-500 bg-gradient-to-b from-[#131825] to-[#0a0d14]">
+            {isTv ? <Tv className="w-10 h-10 mb-2 text-cyan-400/60" /> : <Film className="w-10 h-10 mb-2 text-cyan-400/60" />}
+            <span className="text-xs text-center font-bold text-zinc-300 line-clamp-3 leading-snug">{title}</span>
+            {year && <span className="text-[10px] text-zinc-500 mt-1">{year}</span>}
           </div>
         )}
 

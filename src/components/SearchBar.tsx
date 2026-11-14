@@ -7,6 +7,7 @@ import { Search, X, Star, Film, Tv, Loader2 } from 'lucide-react';
 import { MediaItem } from '@/types';
 import { getImageUrl, formatYear, formatRating } from '@/lib/utils';
 import { searchMulti } from '@/services/tmdb';
+import { trackEvent } from '@/lib/analyticsClient';
 
 interface SearchBarProps {
   onSelect?: () => void;
@@ -45,6 +46,9 @@ export default function SearchBar({ onSelect }: SearchBarProps) {
         const items = await searchMulti(query);
         setResults(items.slice(0, 6)); // Top 6 results
         setIsOpen(true);
+        if (query.trim().length >= 2) {
+          trackEvent('search', { query: query.trim(), resultsCount: items.length });
+        }
       } catch (error) {
         console.error('Search error:', error);
       } finally {
@@ -120,18 +124,21 @@ export default function SearchBar({ onSelect }: SearchBarProps) {
                   className="flex items-center gap-3 p-2 rounded-xl hover:bg-zinc-800/60 cursor-pointer transition-colors group"
                 >
                   <div className="relative w-10 h-14 rounded-lg bg-zinc-800 flex-shrink-0 overflow-hidden border border-zinc-700/50">
-                    {item.poster_path ? (
+                    <div className="absolute inset-0 w-full h-full flex items-center justify-center text-zinc-600">
+                      {isTv ? <Tv className="w-5 h-5" /> : <Film className="w-5 h-5" />}
+                    </div>
+                    {item.poster_path && (
                       <Image
                         src={getImageUrl(item.poster_path, 'w300')}
                         alt={title}
                         fill
                         sizes="40px"
-                        className="object-cover group-hover:scale-105 transition-transform"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          target.style.display = 'none';
+                        }}
+                        className="object-cover group-hover:scale-105 transition-transform z-10"
                       />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-zinc-600">
-                        {isTv ? <Tv className="w-5 h-5" /> : <Film className="w-5 h-5" />}
-                      </div>
                     )}
                   </div>
                   <div className="flex-1 min-w-0">

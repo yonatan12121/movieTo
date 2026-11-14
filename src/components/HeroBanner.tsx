@@ -48,13 +48,17 @@ export default function HeroBanner({ items }: HeroBannerProps) {
   return (
     <div className="relative w-full min-h-[640px] lg:min-h-[760px] flex items-center bg-[#0a0d14] overflow-hidden">
       {/* Background Backdrop Image with Transitions */}
-      {currentItem.backdrop_path && (
+      {(currentItem.backdrop_path || currentItem.poster_path) && (
         <div key={currentItem.id} className="absolute inset-0 z-0 animate-in fade-in duration-700">
           <Image
-            src={getImageUrl(currentItem.backdrop_path, 'original')}
+            src={getImageUrl(currentItem.backdrop_path || currentItem.poster_path, 'w1280')}
             alt={title}
             fill
             priority
+            onError={(e) => {
+              const target = e.currentTarget;
+              target.style.opacity = '0';
+            }}
             className="object-cover object-top opacity-55 scale-105"
           />
           {/* Double Gradient overlays */}

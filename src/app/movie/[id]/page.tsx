@@ -58,7 +58,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
         {movie.backdrop_path && (
           <div className="absolute inset-0 z-0">
             <Image
-              src={getImageUrl(movie.backdrop_path, 'original')}
+              src={getImageUrl(movie.backdrop_path, 'w1280')}
               alt={title}
               fill
               priority

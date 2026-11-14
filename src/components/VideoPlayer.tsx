@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { STREAMING_SERVERS, getDefaultServer } from '@/services/streaming';
 import { StreamingServer } from '@/types';
+import { trackEvent } from '@/lib/analyticsClient';
 
 interface VideoPlayerProps {
   tmdbId: number | string;
@@ -45,6 +46,13 @@ export default function VideoPlayer({
     setIsLoading(true);
     setSelectedServer(server);
     setIframeKey((prev) => prev + 1);
+    trackEvent('server_change', {
+      mediaId: tmdbId,
+      mediaType: type,
+      title: title || (type === 'tv' ? `TV Show #${tmdbId}` : `Movie #${tmdbId}`),
+      server: server.name,
+      details: type === 'tv' ? `S${season}E${episode}` : undefined,
+    });
   };
 
   const handleReload = () => {
@@ -59,6 +67,13 @@ export default function VideoPlayer({
   useEffect(() => {
     setIsLoading(true);
     setIframeKey((prev) => prev + 1);
+    trackEvent('play', {
+      mediaId: tmdbId,
+      mediaType: type,
+      title: title || (type === 'tv' ? `TV Show #${tmdbId}` : `Movie #${tmdbId}`),
+      server: selectedServer.name,
+      details: type === 'tv' ? `S${season}E${episode}` : undefined,
+    });
   }, [tmdbId, type, season, episode]);
 
   return (

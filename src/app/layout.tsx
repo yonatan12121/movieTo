@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import AnalyticsTracker from '@/components/AnalyticsTracker';
 import { WatchlistProvider } from '@/context/WatchlistContext';
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export default function RootLayout({
     <html lang="en" className="dark">
       <body className="bg-[#0a0d14] text-zinc-100 min-h-screen flex flex-col antialiased selection:bg-cyan-500 selection:text-black">
         <WatchlistProvider>
+          <AnalyticsTracker />
           <Navbar />
           <main className="flex-1 w-full">{children}</main>
           <Footer />
