@@ -103,4 +103,5 @@ export interface AnalyticsSummary {
   dailyHistory: DailyMetric[];
   hourlyHistory: HourlyMetric[];
   recentActivity: AnalyticsEvent[];
+  storageType?: 'cloud_redis' | 'local_disk';
 }

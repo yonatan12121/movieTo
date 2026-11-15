@@ -38,6 +38,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized: Invalid or expired admin credentials.' }, { status: 401 });
   }
 
-  const summary = getAnalyticsSummary();
+  const summary = await getAnalyticsSummary();
   return NextResponse.json(summary);
 }

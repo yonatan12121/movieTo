@@ -13,52 +13,179 @@ import {
 } from '@/types/analytics';
 import { getCountryFlag, getCountryName } from '@/lib/geoUtils';
 
-const ANALYTICS_FILE_PATH = path.join(
-  process.env.ANALYTICS_DATA_DIR || '/tmp',
-  'tomoco_analytics_v1.json'
-);
-
 interface RawAnalyticsData {
   events: AnalyticsEvent[];
   visitorIds: string[];
 }
 
 let inMemoryData: RawAnalyticsData | null = null;
+let lastCacheTimestamp = 0;
+const CACHE_TTL_MS = 2500; // 2.5 second cache to prevent hammering storage
 
-function loadFromDisk(): RawAnalyticsData {
-  try {
-    if (fs.existsSync(ANALYTICS_FILE_PATH)) {
-      const content = fs.readFileSync(ANALYTICS_FILE_PATH, 'utf-8');
-      const parsed = JSON.parse(content);
-      if (Array.isArray(parsed?.events)) {
-        return {
-          events: parsed.events,
-          visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
-        };
-      }
-    }
-  } catch (err) {
-    console.warn('[Analytics] Could not load persisted analytics file:', err);
+/**
+ * Detects Upstash Redis or Vercel KV REST credentials from environment variables.
+ */
+function getRedisConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (url && token) {
+    return { url: url.replace(/\/$/, ''), token };
   }
+  return null;
+}
+
+/**
+ * Resolves the primary local file path. Prefers project .analytics/, falls back to /tmp.
+ */
+function getDiskFilePath(): string {
+  if (process.env.ANALYTICS_DATA_DIR) {
+    return path.join(process.env.ANALYTICS_DATA_DIR, 'tomoco_analytics_v1.json');
+  }
+
+  try {
+    const projectDir = path.join(process.cwd(), '.analytics');
+    if (!fs.existsSync(projectDir)) {
+      fs.mkdirSync(projectDir, { recursive: true });
+    }
+    return path.join(projectDir, 'tomoco_analytics_v1.json');
+  } catch {
+    return path.join('/tmp', 'tomoco_analytics_v1.json');
+  }
+}
+
+/**
+ * Loads analytics data from disk with fallback to legacy /tmp.
+ */
+function loadFromDisk(): RawAnalyticsData {
+  const primaryPath = getDiskFilePath();
+  const pathsToCheck = [primaryPath, '/tmp/tomoco_analytics_v1.json'];
+
+  for (const fPath of pathsToCheck) {
+    try {
+      if (fs.existsSync(fPath)) {
+        const content = fs.readFileSync(fPath, 'utf-8');
+        const parsed = JSON.parse(content);
+        if (Array.isArray(parsed?.events)) {
+          return {
+            events: parsed.events,
+            visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
+          };
+        }
+      }
+    } catch {
+      // Continue to next path
+    }
+  }
+
   return { events: [], visitorIds: [] };
 }
 
+/**
+ * Persists analytics data to local disk.
+ */
 function saveToDisk(data: RawAnalyticsData): void {
+  const trimmedData = {
+    events: data.events.slice(-3000),
+    visitorIds: Array.from(new Set(data.visitorIds)).slice(-2000),
+  };
+
+  const primaryPath = getDiskFilePath();
   try {
-    // Keep last 3,000 raw events to avoid memory/disk bloat
+    fs.writeFileSync(primaryPath, JSON.stringify(trimmedData), 'utf-8');
+  } catch {
+    try {
+      fs.writeFileSync('/tmp/tomoco_analytics_v1.json', JSON.stringify(trimmedData), 'utf-8');
+    } catch (err) {
+      console.warn('[Analytics] Could not write to disk:', err);
+    }
+  }
+}
+
+/**
+ * Loads data from Upstash / Vercel KV Redis via HTTP REST.
+ */
+async function loadFromRedis(config: { url: string; token: string }): Promise<RawAnalyticsData | null> {
+  try {
+    const res = await fetch(config.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['GET', 'tomoco_analytics_v1']),
+      cache: 'no-store',
+    });
+
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json.result) return null;
+
+    const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
+    if (Array.isArray(parsed?.events)) {
+      return {
+        events: parsed.events,
+        visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
+      };
+    }
+  } catch (err) {
+    console.warn('[Analytics] Redis load error, using disk fallback:', err);
+  }
+  return null;
+}
+
+/**
+ * Saves data to Upstash / Vercel KV Redis via HTTP REST.
+ */
+async function saveToRedis(config: { url: string; token: string }, data: RawAnalyticsData): Promise<boolean> {
+  try {
     const trimmedData = {
       events: data.events.slice(-3000),
       visitorIds: Array.from(new Set(data.visitorIds)).slice(-2000),
     };
-    fs.writeFileSync(ANALYTICS_FILE_PATH, JSON.stringify(trimmedData), 'utf-8');
+
+    const res = await fetch(config.url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(['SET', 'tomoco_analytics_v1', JSON.stringify(trimmedData)]),
+    });
+    return res.ok;
   } catch (err) {
-    console.warn('[Analytics] Could not persist analytics file:', err);
+    console.warn('[Analytics] Redis save error:', err);
+    return false;
   }
 }
 
-function getData(): RawAnalyticsData {
+/**
+ * Retrieve raw analytics data with caching and cloud/disk fallback.
+ */
+async function getDataAsync(): Promise<RawAnalyticsData> {
+  const now = Date.now();
+  if (inMemoryData && now - lastCacheTimestamp < CACHE_TTL_MS) {
+    return inMemoryData;
+  }
+
+  const redis = getRedisConfig();
+  if (redis) {
+    const remote = await loadFromRedis(redis);
+    if (remote) {
+      inMemoryData = remote;
+      lastCacheTimestamp = now;
+      return inMemoryData;
+    }
+  }
+
+  inMemoryData = loadFromDisk();
+  lastCacheTimestamp = now;
+  return inMemoryData;
+}
+
+function getDataSync(): RawAnalyticsData {
   if (!inMemoryData) {
     inMemoryData = loadFromDisk();
+    lastCacheTimestamp = Date.now();
   }
   return inMemoryData;
 }
@@ -75,8 +202,13 @@ function normalizeServerKey(server?: string): string {
   return s.replace(/[^a-z0-9]/g, '');
 }
 
-export function recordAnalyticsEvent(event: Omit<AnalyticsEvent, 'id' | 'timestamp'> & { timestamp?: number }): AnalyticsEvent {
-  const data = getData();
+/**
+ * Records an analytics event to persistent storage.
+ */
+export async function recordAnalyticsEvent(
+  event: Omit<AnalyticsEvent, 'id' | 'timestamp'> & { timestamp?: number }
+): Promise<AnalyticsEvent> {
+  const data = await getDataAsync();
   const fullEvent: AnalyticsEvent = {
     ...event,
     id: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -88,14 +220,20 @@ export function recordAnalyticsEvent(event: Omit<AnalyticsEvent, 'id' | 'timesta
     data.visitorIds.push(fullEvent.visitorId);
   }
 
-  // Periodic flush
+  // Persist to Cloud Redis if configured, and save to local disk
+  const redis = getRedisConfig();
+  if (redis) {
+    saveToRedis(redis, data).catch(() => {});
+  }
   saveToDisk(data);
 
   return fullEvent;
 }
 
-export function getAnalyticsSummary(): AnalyticsSummary {
-  const data = getData();
+/**
+ * Computes analytics summary metrics from raw events.
+ */
+function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
   const events = data.events;
   const now = Date.now();
   const todayStr = new Date(now).toISOString().split('T')[0];
@@ -339,6 +477,8 @@ export function getAnalyticsSummary(): AnalyticsSummary {
   // Recent 50 events in reverse chronological order
   const recentActivity = [...events].reverse().slice(0, 50);
 
+  const redisConfig = getRedisConfig();
+
   return {
     totalHits,
     uniqueVisitors: data.visitorIds.length,
@@ -360,14 +500,53 @@ export function getAnalyticsSummary(): AnalyticsSummary {
     dailyHistory,
     hourlyHistory,
     recentActivity,
+    storageType: redisConfig ? 'cloud_redis' : 'local_disk',
   };
 }
 
-export function resetAnalyticsData(): void {
+/**
+ * Returns complete analytics summary metrics.
+ */
+export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
+  const data = await getDataAsync();
+  return computeSummary(data);
+}
+
+/**
+ * Synchronous fallback if ever needed.
+ */
+export function getAnalyticsSummarySync(): AnalyticsSummary {
+  const data = getDataSync();
+  return computeSummary(data);
+}
+
+/**
+ * Resets all analytics data in both memory and storage.
+ */
+export async function resetAnalyticsData(): Promise<void> {
   inMemoryData = { events: [], visitorIds: [] };
+  lastCacheTimestamp = Date.now();
+
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      await fetch(redis.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(['DEL', 'tomoco_analytics_v1']),
+      });
+    } catch (e) {
+      console.warn('[Analytics] Redis reset error:', e);
+    }
+  }
+
   try {
-    if (fs.existsSync(ANALYTICS_FILE_PATH)) {
-      fs.unlinkSync(ANALYTICS_FILE_PATH);
+    const filePath = getDiskFilePath();
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
     }
   } catch (err) {
     console.warn('[Analytics] Error removing analytics file:', err);

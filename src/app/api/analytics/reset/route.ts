@@ -28,6 +28,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  resetAnalyticsData();
+  await resetAnalyticsData();
   return NextResponse.json({ ok: true, message: 'Analytics reset successfully' });
 }

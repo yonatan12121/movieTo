@@ -31,6 +31,7 @@ import {
   ArrowUpRight,
   AlertTriangle,
   MapPin,
+  Database,
 } from 'lucide-react';
 import JellyfishLogo from '@/components/JellyfishLogo';
 import { AnalyticsSummary, AnalyticsEvent } from '@/types/analytics';
@@ -383,6 +384,23 @@ export default function AdminPage() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 Live
               </span>
+              {summary?.storageType === 'cloud_redis' ? (
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-cyan-500/15 border border-cyan-500/30 text-cyan-300"
+                  title="Connected to Upstash Cloud Redis. Data is 100% persistent across Vercel cold restarts."
+                >
+                  <Database className="w-3 h-3 text-cyan-400" />
+                  <span>Cloud Redis</span>
+                </span>
+              ) : (
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/15 border border-amber-500/30 text-amber-300"
+                  title="Running on local/temp disk. Connect Upstash Redis on Vercel for 24/7 cloud persistence."
+                >
+                  <Database className="w-3 h-3 text-amber-400" />
+                  <span>Local Disk</span>
+                </span>
+              )}
             </div>
             <p className="text-xs text-zinc-400 mt-0.5 flex items-center gap-2">
               <span>TomocoTV Real-Time Statistics & User Activity</span>

@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     const type: AnalyticsEventType = body.type || 'pageview';
 
-    recordAnalyticsEvent({
+    await recordAnalyticsEvent({
       type,
       path: body.path || '/',
       visitorId: body.visitorId || 'anon',

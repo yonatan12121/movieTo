@@ -40,6 +40,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# local analytics storage
+.analytics/
+*.analytics.json
+
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
