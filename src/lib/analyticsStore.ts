@@ -20,11 +20,11 @@ interface RawAnalyticsData {
 
 let inMemoryData: RawAnalyticsData | null = null;
 let lastCacheTimestamp = 0;
-const CACHE_TTL_MS = 2500; // 2.5 second cache to prevent hammering storage
+const CACHE_TTL_MS = 2500;
 let redisOperational: boolean | null = null;
 
 /**
- * Detects Upstash Redis or Vercel KV REST credentials from environment variables.
+ * Detects Upstash Redis or Vercel KV REST credentials.
  */
 function getRedisConfig(): { url: string; token: string } | null {
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
@@ -36,179 +36,74 @@ function getRedisConfig(): { url: string; token: string } | null {
 }
 
 /**
- * Resolves the primary local file path. Prefers project .analytics/, falls back to /tmp.
+ * Executes a batch of commands via Upstash REST /pipeline in a single HTTP request.
  */
-function getDiskFilePath(): string {
-  if (process.env.ANALYTICS_DATA_DIR) {
-    return path.join(process.env.ANALYTICS_DATA_DIR, 'tomoco_analytics_v1.json');
-  }
-
+async function runRedisPipeline(
+  config: { url: string; token: string },
+  commands: (string | number)[][]
+): Promise<any[]> {
   try {
-    const projectDir = path.join(process.cwd(), '.analytics');
-    if (!fs.existsSync(projectDir)) {
-      fs.mkdirSync(projectDir, { recursive: true });
-    }
-    return path.join(projectDir, 'tomoco_analytics_v1.json');
-  } catch {
-    return path.join('/tmp', 'tomoco_analytics_v1.json');
-  }
-}
-
-/**
- * Loads analytics data from disk with fallback to legacy /tmp.
- */
-function loadFromDisk(): RawAnalyticsData {
-  const primaryPath = getDiskFilePath();
-  const pathsToCheck = [primaryPath, '/tmp/tomoco_analytics_v1.json'];
-
-  for (const fPath of pathsToCheck) {
-    try {
-      if (fs.existsSync(fPath)) {
-        const content = fs.readFileSync(fPath, 'utf-8');
-        const parsed = JSON.parse(content);
-        if (Array.isArray(parsed?.events)) {
-          return {
-            events: parsed.events,
-            visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
-          };
-        }
-      }
-    } catch {
-      // Continue to next path
-    }
-  }
-
-  return { events: [], visitorIds: [] };
-}
-
-/**
- * Persists analytics data to local disk.
- */
-function saveToDisk(data: RawAnalyticsData): void {
-  const trimmedData = {
-    events: data.events.slice(-3000),
-    visitorIds: Array.from(new Set(data.visitorIds)).slice(-2000),
-  };
-
-  const primaryPath = getDiskFilePath();
-  try {
-    fs.writeFileSync(primaryPath, JSON.stringify(trimmedData), 'utf-8');
-  } catch {
-    try {
-      fs.writeFileSync('/tmp/tomoco_analytics_v1.json', JSON.stringify(trimmedData), 'utf-8');
-    } catch (err) {
-      console.warn('[Analytics] Could not write to disk:', err);
-    }
-  }
-}
-
-/**
- * Loads data from Upstash / Vercel KV Redis via HTTP REST.
- */
-async function loadFromRedis(config: { url: string; token: string }): Promise<RawAnalyticsData | null> {
-  try {
-    const res = await fetch(config.url, {
+    const res = await fetch(`${config.url}/pipeline`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(['GET', 'tomoco_analytics_v1']),
+      body: JSON.stringify(commands),
       cache: 'no-store',
     });
 
     if (!res.ok) {
-      console.warn('[Analytics] Redis load returned HTTP error:', res.status, res.statusText);
+      console.warn('[Analytics] Redis pipeline HTTP error:', res.status, res.statusText);
       redisOperational = false;
-      return null;
+      throw new Error(`Redis pipeline failed with HTTP ${res.status}`);
     }
+
     const json = await res.json();
-    if (json.error) {
-      console.warn('[Analytics] Redis error response:', json.error);
+    if (!Array.isArray(json)) {
       redisOperational = false;
-      return null;
+      throw new Error('Unexpected Redis pipeline response');
     }
 
     redisOperational = true;
-    if (!json.result) return null;
-
-    const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
-    if (Array.isArray(parsed?.events)) {
-      return {
-        events: parsed.events,
-        visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
-      };
-    }
+    return json.map((entry: any) => (entry && 'result' in entry ? entry.result : null));
   } catch (err) {
-    console.warn('[Analytics] Redis load exception, using disk fallback:', err);
     redisOperational = false;
+    throw err;
   }
-  return null;
 }
 
 /**
- * Saves data to Upstash / Vercel KV Redis via HTTP REST.
+ * Helper to parse Redis HGETALL results which can be [k1, v1, k2, v2] or { k1: v1 }.
  */
-async function saveToRedis(config: { url: string; token: string }, data: RawAnalyticsData): Promise<boolean> {
-  try {
-    const trimmedData = {
-      events: data.events.slice(-5000),
-      visitorIds: Array.from(new Set(data.visitorIds)).slice(-50000),
-    };
+function parseHashResult(res: any): Record<string, string | number> {
+  if (!res) return {};
+  if (typeof res === 'object' && !Array.isArray(res)) return res;
+  if (Array.isArray(res)) {
+    const out: Record<string, string | number> = {};
+    for (let i = 0; i < res.length; i += 2) {
+      const k = String(res[i]);
+      const v = res[i + 1];
+      out[k] = isNaN(Number(v)) ? v : Number(v);
+    }
+    return out;
+  }
+  return {};
+}
 
-    const res = await fetch(config.url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${config.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(['SET', 'tomoco_analytics_v1', JSON.stringify(trimmedData)]),
+/**
+ * Helper to parse ZREVRANGE WITHSCORES results which can be [member1, score1, ...]
+ */
+function parseZsetScores(res: any): { member: string; score: number }[] {
+  if (!Array.isArray(res)) return [];
+  const out: { member: string; score: number }[] = [];
+  for (let i = 0; i < res.length; i += 2) {
+    out.push({
+      member: String(res[i]),
+      score: Number(res[i + 1]) || 0,
     });
-    if (res.ok) {
-      redisOperational = true;
-      return true;
-    } else {
-      console.warn('[Analytics] Redis save returned HTTP error:', res.status, res.statusText);
-      redisOperational = false;
-      return false;
-    }
-  } catch (err) {
-    console.warn('[Analytics] Redis save error:', err);
-    redisOperational = false;
-    return false;
   }
-}
-
-/**
- * Retrieve raw analytics data with caching and cloud/disk fallback.
- */
-async function getDataAsync(): Promise<RawAnalyticsData> {
-  const now = Date.now();
-  if (inMemoryData && now - lastCacheTimestamp < CACHE_TTL_MS) {
-    return inMemoryData;
-  }
-
-  const redis = getRedisConfig();
-  if (redis) {
-    const remote = await loadFromRedis(redis);
-    if (remote) {
-      inMemoryData = remote;
-      lastCacheTimestamp = now;
-      return inMemoryData;
-    }
-  }
-
-  inMemoryData = loadFromDisk();
-  lastCacheTimestamp = now;
-  return inMemoryData;
-}
-
-function getDataSync(): RawAnalyticsData {
-  if (!inMemoryData) {
-    inMemoryData = loadFromDisk();
-    lastCacheTimestamp = Date.now();
-  }
-  return inMemoryData;
+  return out;
 }
 
 function normalizeServerKey(server?: string): string {
@@ -224,38 +119,422 @@ function normalizeServerKey(server?: string): string {
 }
 
 /**
- * Records an analytics event to persistent storage.
+ * Resolves local file path for disk fallback.
+ */
+function getDiskFilePath(): string {
+  if (process.env.ANALYTICS_DATA_DIR) {
+    return path.join(process.env.ANALYTICS_DATA_DIR, 'tomoco_analytics_v1.json');
+  }
+  try {
+    const projectDir = path.join(process.cwd(), '.analytics');
+    if (!fs.existsSync(projectDir)) {
+      fs.mkdirSync(projectDir, { recursive: true });
+    }
+    return path.join(projectDir, 'tomoco_analytics_v1.json');
+  } catch {
+    return path.join('/tmp', 'tomoco_analytics_v1.json');
+  }
+}
+
+function loadFromDisk(): RawAnalyticsData {
+  const primaryPath = getDiskFilePath();
+  const pathsToCheck = [primaryPath, '/tmp/tomoco_analytics_v1.json'];
+  for (const fPath of pathsToCheck) {
+    try {
+      if (fs.existsSync(fPath)) {
+        const content = fs.readFileSync(fPath, 'utf-8');
+        const parsed = JSON.parse(content);
+        if (Array.isArray(parsed?.events)) {
+          return {
+            events: parsed.events,
+            visitorIds: Array.isArray(parsed.visitorIds) ? parsed.visitorIds : [],
+          };
+        }
+      }
+    } catch {}
+  }
+  return { events: [], visitorIds: [] };
+}
+
+function saveToDisk(data: RawAnalyticsData): void {
+  const trimmedData = {
+    events: data.events.slice(-5000),
+    visitorIds: Array.from(new Set(data.visitorIds)).slice(-50000),
+  };
+  const primaryPath = getDiskFilePath();
+  try {
+    fs.writeFileSync(primaryPath, JSON.stringify(trimmedData), 'utf-8');
+  } catch {
+    try {
+      fs.writeFileSync('/tmp/tomoco_analytics_v1.json', JSON.stringify(trimmedData), 'utf-8');
+    } catch (err) {
+      console.warn('[Analytics] Could not write to disk:', err);
+    }
+  }
+}
+
+/**
+ * Records an analytics event using atomic Redis pipeline commands (~200 bytes network bandwidth).
  */
 export async function recordAnalyticsEvent(
   event: Omit<AnalyticsEvent, 'id' | 'timestamp'> & { timestamp?: number }
 ): Promise<AnalyticsEvent> {
-  const data = await getDataAsync();
+  const now = event.timestamp || Date.now();
+  const todayStr = new Date(now).toISOString().split('T')[0];
+  const h = new Date(now);
+  const hourKey = `${String(h.getHours()).padStart(2, '0')}:00`;
+
   const fullEvent: AnalyticsEvent = {
     ...event,
-    id: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    timestamp: event.timestamp || Date.now(),
+    id: `evt_${now}_${Math.random().toString(36).substring(2, 7)}`,
+    timestamp: now,
   };
 
-  data.events.push(fullEvent);
-  if (fullEvent.visitorId && !data.visitorIds.includes(fullEvent.visitorId)) {
-    data.visitorIds.push(fullEvent.visitorId);
-  }
-
-  // Persist to Cloud Redis if configured, and save to local disk
   const redis = getRedisConfig();
   if (redis) {
-    saveToRedis(redis, data).catch(() => {});
+    try {
+      const pipeline: (string | number)[][] = [];
+
+      // 1. Core Event Counters
+      if (event.type === 'pageview') {
+        pipeline.push(['INCR', 'tomoco:hits']);
+        pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'hits', 1]);
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]); // 30-day auto-prune
+        pipeline.push(['HINCRBY', `tomoco:hourly:${hourKey}`, 'hits', 1]);
+        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400]); // 24h auto-prune
+      } else if (event.type === 'play') {
+        pipeline.push(['INCR', 'tomoco:streams']);
+        pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'streams', 1]);
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]);
+        pipeline.push(['HINCRBY', `tomoco:hourly:${hourKey}`, 'streams', 1]);
+        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400]);
+
+        if (event.mediaId && event.title) {
+          const mediaKey = `${event.mediaType || 'movie'}_${event.mediaId}::${event.title}`;
+          pipeline.push(['ZINCRBY', 'tomoco:top_media', 1, mediaKey]);
+        }
+        if (event.server) {
+          pipeline.push(['HINCRBY', 'tomoco:servers', normalizeServerKey(event.server), 1]);
+        }
+      } else if (event.type === 'server_change' && event.server) {
+        pipeline.push(['HINCRBY', 'tomoco:servers', normalizeServerKey(event.server), 1]);
+      } else if (event.type === 'search') {
+        pipeline.push(['INCR', 'tomoco:searches']);
+        pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'searches', 1]);
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]);
+        if (event.query) {
+          const q = event.query.trim().toLowerCase();
+          if (q) {
+            pipeline.push(['ZINCRBY', 'tomoco:top_searches', 1, q]);
+          }
+        }
+      } else if (event.type === 'watchlist') {
+        pipeline.push(['INCR', 'tomoco:watchlist_actions']);
+      }
+
+      // 2. Visitor Sets & Active Presence
+      if (event.visitorId) {
+        pipeline.push(['SADD', 'tomoco:unique_visitors', event.visitorId]);
+        pipeline.push(['SADD', `tomoco:daily_visitors:${todayStr}`, event.visitorId]);
+        pipeline.push(['EXPIRE', `tomoco:daily_visitors:${todayStr}`, 2592000]);
+        // Track live presence with timestamp score
+        pipeline.push(['ZADD', 'tomoco:active_users', now, event.visitorId]);
+      }
+
+      // 3. Breakdown Metadata
+      if (event.device) {
+        pipeline.push(['HINCRBY', 'tomoco:devices', event.device, 1]);
+      }
+      if (event.browser) {
+        pipeline.push(['HINCRBY', 'tomoco:browsers', event.browser, 1]);
+      }
+      if (event.country) {
+        pipeline.push(['HINCRBY', 'tomoco:countries', event.country.toUpperCase(), 1]);
+      }
+      if (event.city && event.city !== 'Unknown City') {
+        pipeline.push(['HINCRBY', 'tomoco:cities', `${event.city}_${event.country || 'XX'}`, 1]);
+      }
+      if (event.path) {
+        const normPath = event.path.split('?')[0] || '/';
+        pipeline.push(['HINCRBY', 'tomoco:routes', normPath, 1]);
+      }
+
+      // 4. Rolling Recent Live Feed (Only store last 50 events in Redis)
+      pipeline.push(['LPUSH', 'tomoco:recent_events', JSON.stringify(fullEvent)]);
+      pipeline.push(['LTRIM', 'tomoco:recent_events', 0, 49]);
+
+      // Fire the atomic pipeline (single HTTP request, ~200 bytes)
+      await runRedisPipeline(redis, pipeline);
+      return fullEvent;
+    } catch (err) {
+      console.warn('[Analytics] Redis pipeline failed, falling back to disk:', err);
+    }
   }
-  saveToDisk(data);
+
+  // Disk fallback for local dev
+  if (!inMemoryData) {
+    inMemoryData = loadFromDisk();
+  }
+  inMemoryData.events.push(fullEvent);
+  if (fullEvent.visitorId && !inMemoryData.visitorIds.includes(fullEvent.visitorId)) {
+    inMemoryData.visitorIds.push(fullEvent.visitorId);
+  }
+  saveToDisk(inMemoryData);
 
   return fullEvent;
 }
 
 /**
- * Computes analytics summary metrics from raw events.
+ * Retrieves analytics summary from atomic Redis keys in a single fast pipeline read.
  */
-function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
-  const events = data.events;
+export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
+  const now = Date.now();
+  const todayStr = new Date(now).toISOString().split('T')[0];
+  const fifteenMinutesAgo = now - 15 * 60 * 1000;
+
+  // Optional baseline offsets (allows restoring past ~2k numbers if desired)
+  const baseVisitors = Number(process.env.ANALYTICS_BASE_VISITORS) || 0;
+  const baseHits = Number(process.env.ANALYTICS_BASE_HITS) || 0;
+  const baseStreams = Number(process.env.ANALYTICS_BASE_STREAMS) || 0;
+
+  const redis = getRedisConfig();
+  if (redis) {
+    try {
+      // Build 14-day date list
+      const dates: string[] = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(now - i * 24 * 60 * 60 * 1000);
+        dates.push(d.toISOString().split('T')[0]);
+      }
+
+      // Build 24-hour list
+      const hours: string[] = [];
+      for (let i = 23; i >= 0; i--) {
+        const h = new Date(now - i * 60 * 60 * 1000);
+        hours.push(`${String(h.getHours()).padStart(2, '0')}:00`);
+      }
+
+      // Prepare pipeline queries
+      const pipeline: (string | number)[][] = [
+        ['GET', 'tomoco:hits'], // 0
+        ['SCARD', 'tomoco:unique_visitors'], // 1
+        ['GET', 'tomoco:streams'], // 2
+        ['GET', 'tomoco:searches'], // 3
+        ['GET', 'tomoco:watchlist_actions'], // 4
+        ['HGETALL', `tomoco:daily:${todayStr}`], // 5
+        ['SCARD', `tomoco:daily_visitors:${todayStr}`], // 6
+        ['ZREMRANGEBYSCORE', 'tomoco:active_users', 0, fifteenMinutesAgo], // 7 (prune stale active)
+        ['ZCARD', 'tomoco:active_users'], // 8
+        ['HGETALL', 'tomoco:devices'], // 9
+        ['HGETALL', 'tomoco:browsers'], // 10
+        ['HGETALL', 'tomoco:servers'], // 11
+        ['HGETALL', 'tomoco:countries'], // 12
+        ['HGETALL', 'tomoco:cities'], // 13
+        ['HGETALL', 'tomoco:routes'], // 14
+        ['ZREVRANGE', 'tomoco:top_media', 0, 9, 'WITHSCORES'], // 15
+        ['ZREVRANGE', 'tomoco:top_searches', 0, 9, 'WITHSCORES'], // 16
+        ['LRANGE', 'tomoco:recent_events', 0, 49], // 17
+      ];
+
+      // Append daily queries
+      for (const d of dates) {
+        pipeline.push(['HGETALL', `tomoco:daily:${d}`]);
+        pipeline.push(['SCARD', `tomoco:daily_visitors:${d}`]);
+      }
+
+      // Append hourly queries
+      for (const h of hours) {
+        pipeline.push(['HGETALL', `tomoco:hourly:${h}`]);
+      }
+
+      const results = await runRedisPipeline(redis, pipeline);
+
+      const totalHits = (Number(results[0]) || 0) + baseHits;
+      const uniqueVisitors = (Number(results[1]) || 0) + baseVisitors;
+      const totalStreams = (Number(results[2]) || 0) + baseStreams;
+      const totalSearches = Number(results[3]) || 0;
+      const totalWatchlistActions = Number(results[4]) || 0;
+
+      const todayHash = parseHashResult(results[5]);
+      const todayHits = Number(todayHash.hits) || 0;
+      const todayStreams = Number(todayHash.streams) || 0;
+      const todayVisitors = Number(results[6]) || 0;
+      const activeUsersEstimate = Number(results[8]) || 0;
+
+      // Devices
+      const devHash = parseHashResult(results[9]);
+      const deviceBreakdown = {
+        desktop: Number(devHash.desktop) || 0,
+        mobile: Number(devHash.mobile) || 0,
+        tablet: Number(devHash.tablet) || 0,
+      };
+
+      // Browsers
+      const browserHash = parseHashResult(results[10]);
+      const browserBreakdown: Record<string, number> = {};
+      for (const [k, v] of Object.entries(browserHash)) {
+        browserBreakdown[k] = Number(v) || 0;
+      }
+
+      // Servers
+      const serverHash = parseHashResult(results[11]);
+      const serverNames: Record<string, string> = {
+        vidlink: 'VidLink.pro',
+        embedsu: 'Embed.su',
+        vidapi: 'VidAPI.ru',
+        vidsrc: 'VidSrc.xyz',
+        autoembed: 'AutoEmbed.cc',
+        '2embed': '2Embed.cc',
+      };
+      const totalServerCount = Object.values(serverHash).reduce<number>((acc, b) => acc + (Number(b) || 0), 0);
+      const serverBreakdown: ServerUsage[] = Object.keys(serverNames).map((key) => {
+        const count = Number(serverHash[key]) || 0;
+        return {
+          id: key,
+          name: serverNames[key],
+          count,
+          percentage: totalServerCount > 0 ? Math.round((count / totalServerCount) * 100) : 0,
+        };
+      }).sort((a, b) => b.count - a.count);
+
+      // Countries
+      const countryHash = parseHashResult(results[12]);
+      const totalCountryHits = Object.values(countryHash).reduce<number>((acc, b) => acc + (Number(b) || 0), 0);
+      const countryBreakdown: CountryMetric[] = Object.entries(countryHash)
+        .map(([code, countVal]) => {
+          const count = Number(countVal) || 0;
+          return {
+            code,
+            name: getCountryName(code),
+            count,
+            percentage: totalCountryHits > 0 ? Math.round((count / totalCountryHits) * 100) : 0,
+            flag: getCountryFlag(code),
+          };
+        })
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15);
+
+      // Cities
+      const cityHash = parseHashResult(results[13]);
+      const cityBreakdown: CityMetric[] = Object.entries(cityHash)
+        .map(([key, countVal]) => {
+          const [name, country] = key.split('_');
+          return {
+            name: name || 'Unknown City',
+            country: country || 'XX',
+            count: Number(countVal) || 0,
+          };
+        })
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 10);
+
+      // Pageviews by route
+      const routeHash = parseHashResult(results[14]);
+      const pageViewsByRoute: Record<string, number> = {};
+      for (const [k, v] of Object.entries(routeHash)) {
+        pageViewsByRoute[k] = Number(v) || 0;
+      }
+
+      // Top Media
+      const topMediaRaw = parseZsetScores(results[15]);
+      const topMedia: TopMediaItem[] = topMediaRaw.map((item) => {
+        const [meta, title] = item.member.split('::');
+        const [mediaType, id] = (meta || '').split('_');
+        return {
+          id: id || item.member,
+          title: title || item.member,
+          mediaType: (mediaType === 'tv' ? 'tv' : 'movie') as 'movie' | 'tv',
+          plays: item.score,
+          lastPlayed: now,
+        };
+      });
+
+      // Top Searches
+      const topSearchesRaw = parseZsetScores(results[16]);
+      const topSearches: SearchMetric[] = topSearchesRaw.map((item) => ({
+        query: item.member,
+        count: item.score,
+        lastSearched: now,
+      }));
+
+      // Recent Activity
+      const recentList = Array.isArray(results[17]) ? results[17] : [];
+      const recentActivity: AnalyticsEvent[] = recentList
+        .map((str: any) => {
+          try {
+            return typeof str === 'string' ? JSON.parse(str) : str;
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+
+      // 14-day history
+      let resIdx = 18;
+      const dailyHistory: DailyMetric[] = [];
+      for (const d of dates) {
+        const dHash = parseHashResult(results[resIdx++]);
+        const dVisitors = Number(results[resIdx++]) || 0;
+        dailyHistory.push({
+          date: d,
+          hits: Number(dHash.hits) || 0,
+          visitors: dVisitors,
+          streams: Number(dHash.streams) || 0,
+          searches: Number(dHash.searches) || 0,
+        });
+      }
+
+      // 24-hour history
+      const hourlyHistory: HourlyMetric[] = [];
+      for (const h of hours) {
+        const hHash = parseHashResult(results[resIdx++]);
+        hourlyHistory.push({
+          hour: h,
+          hits: Number(hHash.hits) || 0,
+          streams: Number(hHash.streams) || 0,
+        });
+      }
+
+      return {
+        totalHits,
+        uniqueVisitors,
+        totalStreams,
+        totalSearches,
+        totalWatchlistActions,
+        todayHits,
+        todayVisitors,
+        todayStreams,
+        activeUsersEstimate,
+        deviceBreakdown,
+        browserBreakdown,
+        countryBreakdown,
+        cityBreakdown,
+        serverBreakdown,
+        topMedia,
+        topSearches,
+        pageViewsByRoute,
+        dailyHistory,
+        hourlyHistory,
+        recentActivity,
+        storageType: 'cloud_redis',
+      };
+    } catch (err) {
+      console.warn('[Analytics] Failed to query Redis summary, falling back to disk:', err);
+    }
+  }
+
+  // Fallback to local disk compute
+  return computeDiskSummary();
+}
+
+/**
+ * Computes summary from local disk storage.
+ */
+function computeDiskSummary(): AnalyticsSummary {
+  if (!inMemoryData) {
+    inMemoryData = loadFromDisk();
+  }
+  const events = inMemoryData.events;
   const now = Date.now();
   const todayStr = new Date(now).toISOString().split('T')[0];
   const fifteenMinutesAgo = now - 15 * 60 * 1000;
@@ -264,7 +543,6 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
   let totalStreams = 0;
   let totalSearches = 0;
   let totalWatchlistActions = 0;
-
   let todayHits = 0;
   const todayVisitorsSet = new Set<string>();
   let todayStreams = 0;
@@ -280,27 +558,22 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     autoembed: 0,
     '2embed': 0,
   };
-
   const mediaPlayCounts: Record<string, { title: string; mediaType: 'movie' | 'tv'; plays: number; lastPlayed: number }> = {};
   const searchCounts: Record<string, { count: number; lastSearched: number }> = {};
   const pageViewsByRoute: Record<string, number> = {};
   const countryCounts: Record<string, { count: number; name: string; flag: string }> = {};
   const cityCounts: Record<string, { count: number; country: string }> = {};
 
-  // Daily map: last 14 days
   const dailyMap: Record<string, { hits: number; visitors: Set<string>; streams: number; searches: number }> = {};
   for (let i = 13; i >= 0; i--) {
     const d = new Date(now - i * 24 * 60 * 60 * 1000);
-    const dateKey = d.toISOString().split('T')[0];
-    dailyMap[dateKey] = { hits: 0, visitors: new Set(), streams: 0, searches: 0 };
+    dailyMap[d.toISOString().split('T')[0]] = { hits: 0, visitors: new Set(), streams: 0, searches: 0 };
   }
 
-  // Hourly map: last 24 hours
   const hourlyMap: Record<string, { hits: number; streams: number }> = {};
   for (let i = 23; i >= 0; i--) {
     const h = new Date(now - i * 60 * 60 * 1000);
-    const hourKey = `${String(h.getHours()).padStart(2, '0')}:00`;
-    hourlyMap[hourKey] = { hits: 0, streams: 0 };
+    hourlyMap[`${String(h.getHours()).padStart(2, '0')}:00`] = { hits: 0, streams: 0 };
   }
 
   for (const evt of events) {
@@ -318,109 +591,68 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
       if (evt.type === 'play') todayStreams++;
     }
 
-    // Devices & Browsers
-    if (evt.device) {
-      deviceBreakdown[evt.device] = (deviceBreakdown[evt.device] || 0) + 1;
-    }
-    if (evt.browser) {
-      browserBreakdown[evt.browser] = (browserBreakdown[evt.browser] || 0) + 1;
-    }
+    if (evt.device) deviceBreakdown[evt.device] = (deviceBreakdown[evt.device] || 0) + 1;
+    if (evt.browser) browserBreakdown[evt.browser] = (browserBreakdown[evt.browser] || 0) + 1;
 
-    // Geographic Location
     if (evt.country) {
-      const cCode = evt.country.toUpperCase();
-      if (!countryCounts[cCode]) {
-        countryCounts[cCode] = {
+      const c = evt.country.toUpperCase();
+      if (!countryCounts[c]) {
+        countryCounts[c] = {
           count: 0,
-          name: evt.countryName || getCountryName(cCode),
-          flag: getCountryFlag(cCode),
+          name: evt.countryName || getCountryName(c),
+          flag: getCountryFlag(c),
         };
       }
-      countryCounts[cCode].count++;
+      countryCounts[c].count++;
     }
 
     if (evt.city && evt.city !== 'Unknown City') {
-      const cityKey = `${evt.city}_${evt.country || 'XX'}`;
-      if (!cityCounts[cityKey]) {
-        cityCounts[cityKey] = {
-          count: 0,
-          country: evt.country || 'XX',
-        };
-      }
-      cityCounts[cityKey].count++;
+      const k = `${evt.city}_${evt.country || 'XX'}`;
+      if (!cityCounts[k]) cityCounts[k] = { count: 0, country: evt.country || 'XX' };
+      cityCounts[k].count++;
     }
 
-    // Route views
     if (evt.type === 'pageview') {
       totalHits++;
-      const normalizedPath = evt.path.split('?')[0] || '/';
-      pageViewsByRoute[normalizedPath] = (pageViewsByRoute[normalizedPath] || 0) + 1;
-
+      const p = evt.path.split('?')[0] || '/';
+      pageViewsByRoute[p] = (pageViewsByRoute[p] || 0) + 1;
       if (dailyMap[dateKey]) {
         dailyMap[dateKey].hits++;
         if (evt.visitorId) dailyMap[dateKey].visitors.add(evt.visitorId);
       }
-      if (hourlyMap[hourKey]) {
-        hourlyMap[hourKey].hits++;
-      }
+      if (hourlyMap[hourKey]) hourlyMap[hourKey].hits++;
     }
 
-    // Plays & Streams
     if (evt.type === 'play') {
       totalStreams++;
-      if (evt.server) {
-        const sKey = normalizeServerKey(evt.server);
-        serverCounts[sKey] = (serverCounts[sKey] || 0) + 1;
-      }
+      if (evt.server) serverCounts[normalizeServerKey(evt.server)] = (serverCounts[normalizeServerKey(evt.server)] || 0) + 1;
       if (evt.mediaId && evt.title) {
-        const key = `${evt.mediaType || 'movie'}_${evt.mediaId}`;
-        if (!mediaPlayCounts[key]) {
-          mediaPlayCounts[key] = {
-            title: evt.title,
-            mediaType: evt.mediaType || 'movie',
-            plays: 0,
-            lastPlayed: evt.timestamp,
-          };
+        const k = `${evt.mediaType || 'movie'}_${evt.mediaId}`;
+        if (!mediaPlayCounts[k]) {
+          mediaPlayCounts[k] = { title: evt.title, mediaType: evt.mediaType || 'movie', plays: 0, lastPlayed: evt.timestamp };
         }
-        mediaPlayCounts[key].plays++;
-        mediaPlayCounts[key].lastPlayed = Math.max(mediaPlayCounts[key].lastPlayed, evt.timestamp);
+        mediaPlayCounts[k].plays++;
       }
       if (dailyMap[dateKey]) dailyMap[dateKey].streams++;
       if (hourlyMap[hourKey]) hourlyMap[hourKey].streams++;
     }
 
-    // Server switch
-    if (evt.type === 'server_change' && evt.server) {
-      const sKey = normalizeServerKey(evt.server);
-      serverCounts[sKey] = (serverCounts[sKey] || 0) + 1;
-    }
-
-    // Searches
     if (evt.type === 'search') {
       totalSearches++;
-      if (evt.query) {
-        const q = evt.query.trim().toLowerCase();
-        if (q) {
-          if (!searchCounts[q]) {
-            searchCounts[q] = { count: 0, lastSearched: evt.timestamp };
-          }
-          searchCounts[q].count++;
-          searchCounts[q].lastSearched = Math.max(searchCounts[q].lastSearched, evt.timestamp);
-        }
+      const q = (evt.query || '').trim().toLowerCase();
+      if (q) {
+        if (!searchCounts[q]) searchCounts[q] = { count: 0, lastSearched: evt.timestamp };
+        searchCounts[q].count++;
       }
       if (dailyMap[dateKey]) dailyMap[dateKey].searches++;
     }
 
-    // Watchlist
-    if (evt.type === 'watchlist') {
-      totalWatchlistActions++;
-    }
+    if (evt.type === 'watchlist') totalWatchlistActions++;
   }
 
-  // Format Top Media
   const topMedia: TopMediaItem[] = Object.entries(mediaPlayCounts)
-    .map(([key, val]) => ({
-      id: key.split('_')[1],
+    .map(([k, val]) => ({
+      id: k.split('_')[1],
       title: val.title,
       mediaType: val.mediaType,
       plays: val.plays,
@@ -429,7 +661,6 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     .sort((a, b) => b.plays - a.plays)
     .slice(0, 10);
 
-  // Format Server Usage
   const serverNames: Record<string, string> = {
     vidlink: 'VidLink.pro',
     embedsu: 'Embed.su',
@@ -438,7 +669,6 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     autoembed: 'AutoEmbed.cc',
     '2embed': '2Embed.cc',
   };
-
   const totalServerHits = Object.values(serverCounts).reduce((a, b) => a + b, 0);
   const serverBreakdown: ServerUsage[] = Object.entries(serverCounts).map(([key, count]) => ({
     id: key,
@@ -447,62 +677,50 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     percentage: totalServerHits > 0 ? Math.round((count / totalServerHits) * 100) : 0,
   })).sort((a, b) => b.count - a.count);
 
-  // Format Top Searches
   const topSearches: SearchMetric[] = Object.entries(searchCounts)
-    .map(([query, val]) => ({
-      query,
-      count: val.count,
-      lastSearched: val.lastSearched,
-    }))
+    .map(([query, val]) => ({ query, count: val.count, lastSearched: val.lastSearched }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
-  // Format Countries & Cities
-  const totalGeoHits = Object.values(countryCounts).reduce((acc, c) => acc + c.count, 0);
+  const totalGeo = Object.values(countryCounts).reduce((a, b) => a + b.count, 0);
   const countryBreakdown: CountryMetric[] = Object.entries(countryCounts)
     .map(([code, val]) => ({
       code,
       name: val.name,
       count: val.count,
-      percentage: totalGeoHits > 0 ? Math.round((val.count / totalGeoHits) * 100) : 0,
+      percentage: totalGeo > 0 ? Math.round((val.count / totalGeo) * 100) : 0,
       flag: val.flag,
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 15);
 
   const cityBreakdown: CityMetric[] = Object.entries(cityCounts)
-    .map(([key, val]) => ({
-      name: key.split('_')[0],
-      country: val.country,
-      count: val.count,
-    }))
+    .map(([k, val]) => ({ name: k.split('_')[0], country: val.country, count: val.count }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
 
-  // Format Daily History
-  const dailyHistory: DailyMetric[] = Object.entries(dailyMap).map(([date, val]) => ({
-    date,
+  const dailyHistory: DailyMetric[] = Object.entries(dailyMap).map(([d, val]) => ({
+    date: d,
     hits: val.hits,
     visitors: val.visitors.size,
     streams: val.streams,
     searches: val.searches,
   }));
 
-  // Format Hourly History
-  const hourlyHistory: HourlyMetric[] = Object.entries(hourlyMap).map(([hour, val]) => ({
-    hour,
+  const hourlyHistory: HourlyMetric[] = Object.entries(hourlyMap).map(([h, val]) => ({
+    hour: h,
     hits: val.hits,
     streams: val.streams,
   }));
 
-  // Recent 50 events in reverse chronological order
-  const recentActivity = [...events].reverse().slice(0, 50);
-
   const redisConfig = getRedisConfig();
+  const storageType: 'cloud_redis' | 'local_disk' | 'redis_error' = redisConfig
+    ? (redisOperational === false ? 'redis_error' : 'cloud_redis')
+    : 'local_disk';
 
   return {
     totalHits,
-    uniqueVisitors: data.visitorIds.length,
+    uniqueVisitors: inMemoryData.visitorIds.length,
     totalStreams,
     totalSearches,
     totalWatchlistActions,
@@ -520,31 +738,13 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     pageViewsByRoute,
     dailyHistory,
     hourlyHistory,
-    recentActivity,
-    storageType: redisConfig
-      ? (redisOperational === false ? 'redis_error' : 'cloud_redis')
-      : 'local_disk',
+    recentActivity: [...events].reverse().slice(0, 50),
+    storageType,
   };
 }
 
 /**
- * Returns complete analytics summary metrics.
- */
-export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
-  const data = await getDataAsync();
-  return computeSummary(data);
-}
-
-/**
- * Synchronous fallback if ever needed.
- */
-export function getAnalyticsSummarySync(): AnalyticsSummary {
-  const data = getDataSync();
-  return computeSummary(data);
-}
-
-/**
- * Resets all analytics data in both memory and storage.
+ * Resets all analytics data in Redis and local disk.
  */
 export async function resetAnalyticsData(): Promise<void> {
   inMemoryData = { events: [], visitorIds: [] };
@@ -553,25 +753,38 @@ export async function resetAnalyticsData(): Promise<void> {
   const redis = getRedisConfig();
   if (redis) {
     try {
-      await fetch(redis.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${redis.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(['DEL', 'tomoco_analytics_v1']),
-      });
+      const keysToDelete = [
+        'tomoco:hits',
+        'tomoco:unique_visitors',
+        'tomoco:streams',
+        'tomoco:searches',
+        'tomoco:watchlist_actions',
+        'tomoco:active_users',
+        'tomoco:devices',
+        'tomoco:browsers',
+        'tomoco:servers',
+        'tomoco:countries',
+        'tomoco:cities',
+        'tomoco:routes',
+        'tomoco:top_media',
+        'tomoco:top_searches',
+        'tomoco:recent_events',
+      ];
+      await runRedisPipeline(
+        redis,
+        keysToDelete.map((k) => ['DEL', k])
+      );
     } catch (e) {
       console.warn('[Analytics] Redis reset error:', e);
     }
   }
 
   try {
-    const filePath = getDiskFilePath();
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
+    const fPath = getDiskFilePath();
+    if (fs.existsSync(fPath)) {
+      fs.unlinkSync(fPath);
     }
   } catch (err) {
-    console.warn('[Analytics] Error removing analytics file:', err);
+    console.warn('[Analytics] Error removing local analytics file:', err);
   }
 }

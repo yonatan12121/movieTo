@@ -446,10 +446,11 @@ export default function AdminPage() {
 
           <button
             onClick={handleExportJSON}
-            className="p-2 rounded-xl bg-[#131825] hover:bg-zinc-800 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
-            title="Export JSON Data"
+            className="px-3 py-1.5 rounded-xl bg-[#131825] hover:bg-cyan-950/40 border border-zinc-700 hover:border-cyan-500/40 text-xs font-semibold text-zinc-300 hover:text-cyan-300 transition-colors flex items-center gap-1.5"
+            title="Download Full Analytics Backup (JSON)"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="hidden sm:inline">Backup</span>
           </button>
 
           <button
