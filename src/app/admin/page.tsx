@@ -392,6 +392,14 @@ export default function AdminPage() {
                   <Database className="w-3 h-3 text-cyan-400" />
                   <span>Cloud Redis</span>
                 </span>
+              ) : summary?.storageType === 'redis_error' ? (
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-500/20 border border-red-500/40 text-red-400 animate-pulse"
+                  title="Redis keys configured in Vercel, but connection failed (database not found or invalid token). Falling back to temp memory."
+                >
+                  <AlertTriangle className="w-3 h-3 text-red-400" />
+                  <span>Redis Disconnected</span>
+                </span>
               ) : (
                 <span
                   className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/15 border border-amber-500/30 text-amber-300"

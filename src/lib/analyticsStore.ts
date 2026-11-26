@@ -21,6 +21,7 @@ interface RawAnalyticsData {
 let inMemoryData: RawAnalyticsData | null = null;
 let lastCacheTimestamp = 0;
 const CACHE_TTL_MS = 2500; // 2.5 second cache to prevent hammering storage
+let redisOperational: boolean | null = null;
 
 /**
  * Detects Upstash Redis or Vercel KV REST credentials from environment variables.
@@ -116,8 +117,19 @@ async function loadFromRedis(config: { url: string; token: string }): Promise<Ra
       cache: 'no-store',
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn('[Analytics] Redis load returned HTTP error:', res.status, res.statusText);
+      redisOperational = false;
+      return null;
+    }
     const json = await res.json();
+    if (json.error) {
+      console.warn('[Analytics] Redis error response:', json.error);
+      redisOperational = false;
+      return null;
+    }
+
+    redisOperational = true;
     if (!json.result) return null;
 
     const parsed = typeof json.result === 'string' ? JSON.parse(json.result) : json.result;
@@ -128,7 +140,8 @@ async function loadFromRedis(config: { url: string; token: string }): Promise<Ra
       };
     }
   } catch (err) {
-    console.warn('[Analytics] Redis load error, using disk fallback:', err);
+    console.warn('[Analytics] Redis load exception, using disk fallback:', err);
+    redisOperational = false;
   }
   return null;
 }
@@ -139,8 +152,8 @@ async function loadFromRedis(config: { url: string; token: string }): Promise<Ra
 async function saveToRedis(config: { url: string; token: string }, data: RawAnalyticsData): Promise<boolean> {
   try {
     const trimmedData = {
-      events: data.events.slice(-3000),
-      visitorIds: Array.from(new Set(data.visitorIds)).slice(-2000),
+      events: data.events.slice(-5000),
+      visitorIds: Array.from(new Set(data.visitorIds)).slice(-50000),
     };
 
     const res = await fetch(config.url, {
@@ -151,9 +164,17 @@ async function saveToRedis(config: { url: string; token: string }, data: RawAnal
       },
       body: JSON.stringify(['SET', 'tomoco_analytics_v1', JSON.stringify(trimmedData)]),
     });
-    return res.ok;
+    if (res.ok) {
+      redisOperational = true;
+      return true;
+    } else {
+      console.warn('[Analytics] Redis save returned HTTP error:', res.status, res.statusText);
+      redisOperational = false;
+      return false;
+    }
   } catch (err) {
     console.warn('[Analytics] Redis save error:', err);
+    redisOperational = false;
     return false;
   }
 }
@@ -500,7 +521,9 @@ function computeSummary(data: RawAnalyticsData): AnalyticsSummary {
     dailyHistory,
     hourlyHistory,
     recentActivity,
-    storageType: redisConfig ? 'cloud_redis' : 'local_disk',
+    storageType: redisConfig
+      ? (redisOperational === false ? 'redis_error' : 'cloud_redis')
+      : 'local_disk',
   };
 }
 
