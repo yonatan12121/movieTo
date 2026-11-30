@@ -19,6 +19,9 @@ export const metadata = {
   description: 'Filter and discover thousands of free movies and TV shows on TomocoTV by genre, release year, and popularity.',
 };
 
+export const revalidate = 3600; // Cache for 1 hour
+
+
 export default async function BrowsePage({ searchParams }: BrowsePageProps) {
   const {
     type: rawType = 'movie',

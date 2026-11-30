@@ -9,6 +9,8 @@ import VideoPlayer from '@/components/VideoPlayer';
 import WatchHistoryLogger from '@/components/WatchHistoryLogger';
 import MediaRow from '@/components/MediaRow';
 
+export const revalidate = 86400; // Cache on edge CDN for 24h
+
 interface WatchMoviePageProps {
   params: Promise<{ id: string }>;
 }

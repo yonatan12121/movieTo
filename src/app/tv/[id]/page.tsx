@@ -9,6 +9,8 @@ import MediaRow from '@/components/MediaRow';
 import EpisodeSelector from '@/components/EpisodeSelector';
 import TvDetailActions from './TvDetailActions';
 
+export const revalidate = 86400; // Cache on edge CDN for 24h to save function invocations
+
 interface TvPageProps {
   params: Promise<{ id: string }>;
 }

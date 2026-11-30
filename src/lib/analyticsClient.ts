@@ -34,6 +34,13 @@ export function trackEvent(
 ): void {
   if (typeof window === 'undefined') return;
 
+  // Filter out automated bots, scrapers, and headless crawlers to save serverless invocations
+  if (typeof navigator !== 'undefined' && navigator.userAgent) {
+    if (/bot|crawler|spider|crawling|prerender|headless|lighthouse|bingpreview|slurp|baiduspider|yandex/i.test(navigator.userAgent)) {
+      return;
+    }
+  }
+
   const visitorId = getVisitorId();
   const currentPath = data.path || window.location.pathname;
 

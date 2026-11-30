@@ -8,6 +8,8 @@ import { getImageUrl, formatRating, formatYear, formatDuration } from '@/lib/uti
 import MediaRow from '@/components/MediaRow';
 import MovieDetailActions from './MovieDetailActions';
 
+export const revalidate = 86400; // Cache on edge CDN for 24h to save function invocations
+
 interface MoviePageProps {
   params: Promise<{ id: string }>;
 }
