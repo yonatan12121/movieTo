@@ -55,27 +55,27 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <Link href="/" className="hover:text-white transition-colors">
+                <Link href="/" prefetch={false} className="hover:text-white transition-colors">
                   Trending Spotlight
                 </Link>
               </li>
               <li>
-                <Link href="/browse?type=movie" className="hover:text-white transition-colors">
+                <Link href="/browse?type=movie" prefetch={false} className="hover:text-white transition-colors">
                   Movies
                 </Link>
               </li>
               <li>
-                <Link href="/browse?type=tv" className="hover:text-white transition-colors">
+                <Link href="/browse?type=tv" prefetch={false} className="hover:text-white transition-colors">
                   TV Series
                 </Link>
               </li>
               <li>
-                <Link href="/browse" className="hover:text-white transition-colors">
+                <Link href="/browse" prefetch={false} className="hover:text-white transition-colors">
                   Browse All Categories
                 </Link>
               </li>
               <li>
-                <Link href="/watchlist" className="hover:text-white transition-colors">
+                <Link href="/watchlist" prefetch={false} className="hover:text-white transition-colors">
                   My Library & Watchlist
                 </Link>
               </li>
@@ -93,6 +93,7 @@ export default function Footer() {
                 <Link
                   key={g.name}
                   href={g.href}
+                  prefetch={false}
                   className="hover:text-cyan-400 transition-colors"
                 >
                   {g.name}

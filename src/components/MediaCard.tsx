@@ -40,6 +40,7 @@ export default function MediaCard({ item, priority = false }: MediaCardProps) {
     <div className="group relative flex flex-col flex-shrink-0 w-40 sm:w-48 md:w-52 transition-all duration-300">
       <Link
         href={`/${mediaType}/${item.id}`}
+        prefetch={false}
         className="block relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-[#131825] border border-zinc-800/80 shadow-md group-hover:shadow-2xl group-hover:border-cyan-500/40 group-hover:shadow-cyan-500/10 transition-all duration-300"
       >
         {/* Poster Image */}
@@ -108,6 +109,7 @@ export default function MediaCard({ item, priority = false }: MediaCardProps) {
       <div className="mt-2.5 flex flex-col">
         <Link
           href={`/${mediaType}/${item.id}`}
+          prefetch={false}
           className="text-sm font-semibold text-zinc-200 group-hover:text-cyan-400 transition-colors line-clamp-1"
           title={title}
         >

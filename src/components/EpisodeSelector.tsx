@@ -74,6 +74,7 @@ export default function EpisodeSelector({
           {prevEp ? (
             <Link
               href={`/watch/tv/${tvId}?season=${selectedSeasonNumber}&episode=${prevEp.episode_number}`}
+              prefetch={false}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#151a26] hover:bg-[#1f2637] text-zinc-300 hover:text-white text-xs font-bold border border-zinc-700/60 transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -92,6 +93,7 @@ export default function EpisodeSelector({
           {nextEp ? (
             <Link
               href={`/watch/tv/${tvId}?season=${selectedSeasonNumber}&episode=${nextEp.episode_number}`}
+              prefetch={false}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-[#1CB7FF] to-[#2FF58B] hover:opacity-90 text-black text-xs font-black shadow-md shadow-cyan-500/20 transition-all"
             >
               <span>Next Ep</span>
@@ -142,6 +144,7 @@ export default function EpisodeSelector({
               <Link
                 key={ep.id}
                 href={`/watch/tv/${tvId}?season=${selectedSeasonNumber}&episode=${ep.episode_number}`}
+                prefetch={false}
                 className={`flex items-start gap-3 p-3 rounded-2xl border transition-all duration-200 group ${
                   isActive
                     ? 'bg-cyan-950/40 border-cyan-500/60 shadow-lg shadow-cyan-950/50'

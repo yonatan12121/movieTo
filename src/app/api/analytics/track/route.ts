@@ -20,10 +20,17 @@ function parseBrowser(userAgent: string): string {
   return 'Other';
 }
 
+const BOT_UA_REGEX =
+  /bot|crawler|spider|crawling|prerender|headless|lighthouse|bingpreview|slurp|baiduspider|yandex|duckduckbot|facebookexternalhit|twitterbot|whatsapp|telegrambot|discordbot|curl|wget|python|go-http-client|axios|node-fetch|puppeteer|playwright|selenium|phantomjs|uptime|pingdom|gtmetrix|ahrefs|semrush|mj12bot|dotbot|bytespider|gptbot|claudebot|ccbot/i;
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
     const userAgent = req.headers.get('user-agent') || '';
+    if (!userAgent || BOT_UA_REGEX.test(userAgent)) {
+      return NextResponse.json({ ok: true, skipped: 'bot' });
+    }
+
+    const body = await req.json();
     const device = parseDevice(userAgent);
     const browser = parseBrowser(userAgent);
 

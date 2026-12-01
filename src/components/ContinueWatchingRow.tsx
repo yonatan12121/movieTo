@@ -82,6 +82,7 @@ export default function ContinueWatchingRow() {
                 {/* Play button overlay */}
                 <Link
                   href={watchUrl}
+                  prefetch={false}
                   className="absolute inset-0 flex items-center justify-center z-10"
                 >
                   <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-[#1CB7FF] to-[#2FF58B] text-black flex items-center justify-center shadow-lg shadow-cyan-500/30 transform scale-90 group-hover:scale-100 transition-transform">
@@ -102,6 +103,7 @@ export default function ContinueWatchingRow() {
               <div className="mt-2">
                 <Link
                   href={watchUrl}
+                  prefetch={false}
                   className="text-sm font-semibold text-zinc-200 group-hover:text-cyan-400 truncate block transition-colors"
                 >
                   {item.title}

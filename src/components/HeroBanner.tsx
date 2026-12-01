@@ -124,6 +124,7 @@ export default function HeroBanner({ items }: HeroBannerProps) {
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-6 sm:mt-8">
             <Link
               href={watchUrl}
+              prefetch={false}
               className="flex items-center gap-2 px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#1CB7FF] to-[#2FF58B] hover:from-[#38c2ff] hover:to-[#45f899] text-black font-extrabold text-sm sm:text-base shadow-xl shadow-cyan-500/20 hover:scale-105 active:scale-95 transition-all duration-200"
             >
               <Play className="w-5 h-5 fill-black ml-0.5" />
@@ -160,6 +161,7 @@ export default function HeroBanner({ items }: HeroBannerProps) {
 
             <Link
               href={`/${mediaType}/${currentItem.id}`}
+              prefetch={false}
               className="p-3.5 rounded-xl bg-[#131825]/90 hover:bg-[#1a2133] border border-zinc-700/70 text-zinc-300 hover:text-white backdrop-blur-md transition-all hover:scale-105 active:scale-95"
               title="Details & Episodes"
             >

@@ -18,6 +18,9 @@ export function getVisitorId(): string {
   }
 }
 
+const BOT_UA_REGEX =
+  /bot|crawler|spider|crawling|prerender|headless|lighthouse|bingpreview|slurp|baiduspider|yandex|duckduckbot|curl|wget|python|go-http-client|axios|puppeteer|playwright|selenium|phantomjs|bytespider|gptbot|claudebot/i;
+
 export function trackEvent(
   type: AnalyticsEventType,
   data: {
@@ -35,14 +38,28 @@ export function trackEvent(
   if (typeof window === 'undefined') return;
 
   // Filter out automated bots, scrapers, and headless crawlers to save serverless invocations
-  if (typeof navigator !== 'undefined' && navigator.userAgent) {
-    if (/bot|crawler|spider|crawling|prerender|headless|lighthouse|bingpreview|slurp|baiduspider|yandex/i.test(navigator.userAgent)) {
+  if (typeof navigator !== 'undefined') {
+    if (navigator.webdriver) return;
+    if (navigator.userAgent && BOT_UA_REGEX.test(navigator.userAgent)) {
       return;
     }
   }
 
   const visitorId = getVisitorId();
   const currentPath = data.path || window.location.pathname;
+
+  // Deduplicate rapid repeated pageviews to the exact same path within 15 seconds
+  if (type === 'pageview') {
+    try {
+      const dedupeKey = `tomoco_pv_${currentPath}`;
+      const lastSent = Number(sessionStorage.getItem(dedupeKey) || '0');
+      const now = Date.now();
+      if (now - lastSent < 15000) return;
+      sessionStorage.setItem(dedupeKey, String(now));
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const payload = {
     type,

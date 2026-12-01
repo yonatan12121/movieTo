@@ -46,6 +46,7 @@ export default function MediaRow({ title, subtitle, items, exploreHref, rankBadg
           {exploreHref && (
             <Link
               href={exploreHref}
+              prefetch={false}
               className="text-xs sm:text-sm font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400 hover:opacity-80 flex items-center gap-1 mr-2 transition-opacity"
             >
               <span>Explore All</span>

@@ -163,12 +163,13 @@ export default function AdminPage() {
     }
   }, [isAuthenticated, token, fetchStats]);
 
-  // Auto-refresh interval (every 10 seconds)
+  // Auto-refresh interval (every 30 seconds, paused when tab is hidden)
   useEffect(() => {
     if (!isAuthenticated || !autoRefresh) return;
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       fetchStats();
-    }, 10000);
+    }, 30000);
     return () => clearInterval(interval);
   }, [isAuthenticated, autoRefresh, fetchStats]);
 
@@ -432,7 +433,7 @@ export default function AdminPage() {
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
-            <span>Auto (10s): {autoRefresh ? 'ON' : 'OFF'}</span>
+            <span>Auto (30s): {autoRefresh ? 'ON' : 'OFF'}</span>
           </button>
 
           <button
