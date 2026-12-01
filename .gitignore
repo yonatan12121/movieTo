@@ -40,6 +40,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# cloudflare / opennext
+.open-next/
+.wrangler/
+
 # local analytics storage
 .analytics/
 *.analytics.json
