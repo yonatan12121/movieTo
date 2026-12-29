@@ -19,9 +19,42 @@ interface RawAnalyticsData {
 }
 
 let inMemoryData: RawAnalyticsData | null = null;
+let cachedSummary: AnalyticsSummary | null = null;
 let lastCacheTimestamp = 0;
-const CACHE_TTL_MS = 2500;
+const CACHE_TTL_MS = 30_000; // 30s cache to protect Upstash & Cloudflare free tiers
 let redisOperational: boolean | null = null;
+
+const RECENT_EVENTS_MAX = 1000; // ~150 KB compact JSON in Redis
+const USER_EVENTS_MAX = 100; // last 100 events per user
+const USER_EVENTS_TTL_SEC = 60 * 60 * 24 * 90; // 90-day rolling TTL
+
+/**
+ * Strips bulky or derivable fields (userAgent, countryName) before storing in Redis
+ * to keep storage & bandwidth ultra-lean while preserving full user/IP/geo/media history.
+ */
+function compactEventForRedis(evt: AnalyticsEvent): string {
+  const lean: Record<string, unknown> = {
+    id: evt.id,
+    type: evt.type,
+    timestamp: evt.timestamp,
+    path: evt.path,
+    visitorId: evt.visitorId,
+  };
+  if (evt.ip) lean.ip = evt.ip;
+  if (evt.country) lean.country = evt.country;
+  if (evt.city && evt.city !== 'Unknown City') lean.city = evt.city;
+  if (evt.device) lean.device = evt.device;
+  if (evt.browser) lean.browser = evt.browser;
+  if (evt.title) lean.title = evt.title;
+  if (evt.mediaId !== undefined) lean.mediaId = evt.mediaId;
+  if (evt.mediaType) lean.mediaType = evt.mediaType;
+  if (evt.server) lean.server = evt.server;
+  if (evt.query) lean.query = evt.query;
+  if (evt.resultsCount !== undefined) lean.resultsCount = evt.resultsCount;
+  if (evt.action) lean.action = evt.action;
+  if (evt.details) lean.details = evt.details;
+  return JSON.stringify(lean);
+}
 
 /**
  * Detects Upstash Redis or Vercel KV REST credentials.
@@ -199,15 +232,15 @@ export async function recordAnalyticsEvent(
       if (event.type === 'pageview') {
         pipeline.push(['INCR', 'tomoco:hits']);
         pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'hits', 1]);
-        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]); // 30-day auto-prune
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000, 'NX']); // 30-day auto-prune
         pipeline.push(['HINCRBY', `tomoco:hourly:${hourKey}`, 'hits', 1]);
-        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400]); // 24h auto-prune
+        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400, 'NX']); // 24h auto-prune
       } else if (event.type === 'play') {
         pipeline.push(['INCR', 'tomoco:streams']);
         pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'streams', 1]);
-        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]);
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000, 'NX']);
         pipeline.push(['HINCRBY', `tomoco:hourly:${hourKey}`, 'streams', 1]);
-        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400]);
+        pipeline.push(['EXPIRE', `tomoco:hourly:${hourKey}`, 86400, 'NX']);
 
         if (event.mediaId && event.title) {
           const mediaKey = `${event.mediaType || 'movie'}_${event.mediaId}::${event.title}`;
@@ -221,7 +254,7 @@ export async function recordAnalyticsEvent(
       } else if (event.type === 'search') {
         pipeline.push(['INCR', 'tomoco:searches']);
         pipeline.push(['HINCRBY', `tomoco:daily:${todayStr}`, 'searches', 1]);
-        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000]);
+        pipeline.push(['EXPIRE', `tomoco:daily:${todayStr}`, 2592000, 'NX']);
         if (event.query) {
           const q = event.query.trim().toLowerCase();
           if (q) {
@@ -236,7 +269,7 @@ export async function recordAnalyticsEvent(
       if (event.visitorId) {
         pipeline.push(['SADD', 'tomoco:unique_visitors', event.visitorId]);
         pipeline.push(['SADD', `tomoco:daily_visitors:${todayStr}`, event.visitorId]);
-        pipeline.push(['EXPIRE', `tomoco:daily_visitors:${todayStr}`, 2592000]);
+        pipeline.push(['EXPIRE', `tomoco:daily_visitors:${todayStr}`, 2592000, 'NX']);
         // Track live presence with timestamp score
         pipeline.push(['ZADD', 'tomoco:active_users', now, event.visitorId]);
       }
@@ -259,11 +292,20 @@ export async function recordAnalyticsEvent(
         pipeline.push(['HINCRBY', 'tomoco:routes', normPath, 1]);
       }
 
-      // 4. Rolling Recent Live Feed (Only store last 50 events in Redis)
-      pipeline.push(['LPUSH', 'tomoco:recent_events', JSON.stringify(fullEvent)]);
-      pipeline.push(['LTRIM', 'tomoco:recent_events', 0, 49]);
+      // 4. Compact Rolling Feed (last 1,000 events globally, ~150 KB)
+      const compactJson = compactEventForRedis(fullEvent);
+      pipeline.push(['LPUSH', 'tomoco:recent_events', compactJson]);
+      pipeline.push(['LTRIM', 'tomoco:recent_events', 0, RECENT_EVENTS_MAX - 1]);
 
-      // Fire the atomic pipeline (single HTTP request, ~200 bytes)
+      // 5. Compact Per-User History (last 100 events per user, 90-day TTL)
+      if (event.visitorId && event.visitorId !== 'anon' && event.visitorId !== 'server') {
+        const userKey = `tomoco:user_events:${event.visitorId}`;
+        pipeline.push(['LPUSH', userKey, compactJson]);
+        pipeline.push(['LTRIM', userKey, 0, USER_EVENTS_MAX - 1]);
+        pipeline.push(['EXPIRE', userKey, USER_EVENTS_TTL_SEC, 'NX']);
+      }
+
+      // Fire the atomic pipeline in one HTTP request
       await runRedisPipeline(redis, pipeline);
       return fullEvent;
     } catch (err) {
@@ -289,6 +331,9 @@ export async function recordAnalyticsEvent(
  */
 export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
   const now = Date.now();
+  if (cachedSummary && now - lastCacheTimestamp < CACHE_TTL_MS) {
+    return cachedSummary;
+  }
   const todayStr = new Date(now).toISOString().split('T')[0];
   const fifteenMinutesAgo = now - 15 * 60 * 1000;
 
@@ -495,7 +540,7 @@ export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
         });
       }
 
-      return {
+      const summaryResult: AnalyticsSummary = {
         totalHits,
         uniqueVisitors,
         totalStreams,
@@ -518,6 +563,9 @@ export async function getAnalyticsSummary(): Promise<AnalyticsSummary> {
         recentActivity,
         storageType: 'cloud_redis',
       };
+      cachedSummary = summaryResult;
+      lastCacheTimestamp = Date.now();
+      return summaryResult;
     } catch (err) {
       console.warn('[Analytics] Failed to query Redis summary, falling back to disk:', err);
     }
@@ -748,7 +796,8 @@ function computeDiskSummary(): AnalyticsSummary {
  */
 export async function resetAnalyticsData(): Promise<void> {
   inMemoryData = { events: [], visitorIds: [] };
-  lastCacheTimestamp = Date.now();
+  cachedSummary = null;
+  lastCacheTimestamp = 0;
 
   const redis = getRedisConfig();
   if (redis) {

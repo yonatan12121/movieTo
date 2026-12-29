@@ -3,13 +3,24 @@ import type { NextRequest } from 'next/server';
 const geoCache = new Map<string, { country: string; countryName: string; city: string }>();
 
 export function getClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  const realIp = req.headers.get('x-real-ip');
-  if (realIp) return realIp.trim();
-  const cfConnectingIp = req.headers.get('cf-connecting-ip');
-  if (cfConnectingIp) return cfConnectingIp.trim();
-  return '127.0.0.1';
+  // Prefer edge-verified client IP headers first (Cloudflare Workers sets cf-connecting-ip
+  // while x-forwarded-for can contain ::1 or internal proxy hops).
+  const candidates = [
+    req.headers.get('cf-connecting-ip'),
+    req.headers.get('true-client-ip'),
+    req.headers.get('x-real-ip'),
+    req.headers.get('x-forwarded-for')?.split(',')[0],
+  ];
+
+  let fallbackPrivate: string | null = null;
+  for (const raw of candidates) {
+    const ip = raw?.trim();
+    if (!ip) continue;
+    if (!isPrivateIp(ip)) return ip;
+    if (!fallbackPrivate) fallbackPrivate = ip;
+  }
+
+  return fallbackPrivate || '127.0.0.1';
 }
 
 export function getCountryFlag(countryCode?: string | null): string {

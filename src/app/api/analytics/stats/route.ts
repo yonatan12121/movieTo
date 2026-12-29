@@ -39,5 +39,9 @@ export async function GET(req: NextRequest) {
   }
 
   const summary = await getAnalyticsSummary();
-  return NextResponse.json(summary);
+  return NextResponse.json(summary, {
+    headers: {
+      'Cache-Control': 'private, max-age=30',
+    },
+  });
 }

@@ -46,9 +46,6 @@ export default function SearchBar({ onSelect }: SearchBarProps) {
         const items = await searchMulti(query);
         setResults(items.slice(0, 6)); // Top 6 results
         setIsOpen(true);
-        if (query.trim().length >= 2) {
-          trackEvent('search', { query: query.trim(), resultsCount: items.length });
-        }
       } catch (error) {
         console.error('Search error:', error);
       } finally {
@@ -61,13 +58,19 @@ export default function SearchBar({ onSelect }: SearchBarProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    const cleaned = query.trim();
+    if (!cleaned) return;
+    trackEvent('search', { query: cleaned, resultsCount: results.length });
     setIsOpen(false);
     onSelect?.();
-    router.push(`/search?q=${encodeURIComponent(query.trim())}`);
+    router.push(`/search?q=${encodeURIComponent(cleaned)}`);
   };
 
   const handleSelectItem = (item: MediaItem) => {
+    const cleaned = query.trim();
+    if (cleaned.length >= 2) {
+      trackEvent('search', { query: cleaned, resultsCount: results.length });
+    }
     setIsOpen(false);
     setQuery('');
     onSelect?.();

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Server,
   RotateCw,
@@ -8,10 +8,53 @@ import {
   Minimize2,
   Sparkles,
   Zap,
+  ShieldCheck,
+  ShieldOff,
 } from 'lucide-react';
 import { STREAMING_SERVERS, getDefaultServer } from '@/services/streaming';
 import { StreamingServer } from '@/types';
 import { trackEvent } from '@/lib/analyticsClient';
+
+/**
+ * Per-server sandbox capability.
+ *
+ * `true`  -> the player tolerates a sandboxed frame (no window.open on init,
+ *            no top.location redirect on load).
+ * `false` -> it errors out or renders blank. Keep it unsandboxed.
+ *
+ * Flip these as you re-test. Default false = fail open (playback wins).
+ */
+const SANDBOX_OK: Record<string, boolean> = {
+  vidlink: true,
+  embedsu: true,
+  '2embed': false,
+  vidsrc: false,
+  autoembed: false,
+  vidapi: false,
+};
+
+/**
+ * `allow-top-navigation-by-user-activation` is the key entry:
+ * real user gestures can navigate the top frame, programmatic
+ * `top.location = ...` redirect traps cannot.
+ */
+const SANDBOX = [
+  'allow-scripts',
+  'allow-same-origin',
+  'allow-forms',
+  'allow-modals',
+  'allow-presentation',
+  'allow-popups',
+  'allow-popups-to-escape-sandbox',
+  'allow-top-navigation-by-user-activation',
+  'allow-storage-access-by-user-activation',
+].join(' ');
+
+/** Servers that gate on document.referrer. */
+const NEEDS_REFERRER: Record<string, React.HTMLAttributeReferrerPolicy> = {
+  vidlink: 'origin',
+  embedsu: 'origin',
+};
 
 interface VideoPlayerProps {
   tmdbId: number | string;
@@ -34,8 +77,37 @@ export default function VideoPlayer({
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
+  const [shieldPref, setShieldPref] = useState(true);
 
-  // Compute embed URL
+  // Sandbox is a per-server capability, not a global switch.
+  const sandboxEnabled = shieldPref && (SANDBOX_OK[selectedServer.id] ?? false);
+  const shieldActive = sandboxEnabled;
+
+  const referrerPolicy = useMemo(
+    () => NEEDS_REFERRER[selectedServer.id] ?? 'no-referrer',
+    [selectedServer.id],
+  );
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('tomoco_shield') === 'false') setShieldPref(false);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleToggleShield = () => {
+    const next = !shieldPref;
+    setShieldPref(next);
+    setIsLoading(true);
+    setIframeKey((prev) => prev + 1);
+    try {
+      localStorage.setItem('tomoco_shield', String(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const embedUrl =
     type === 'movie'
       ? selectedServer.getMovieUrl(tmdbId, imdbId)
@@ -78,7 +150,7 @@ export default function VideoPlayer({
 
   return (
     <div className={`w-full transition-all duration-300 ${isTheaterMode ? 'max-w-full' : 'max-w-6xl'} mx-auto`}>
-      {/* Top Server Selection Toolbar - MovieBox Style */}
+      {/* Top Server Selection Toolbar */}
       <div className="bg-[#10141e]/95 border border-zinc-800 rounded-t-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-emerald-500/20 text-cyan-400 border border-cyan-500/30">
@@ -126,6 +198,29 @@ export default function VideoPlayer({
         {/* Player Controls */}
         <div className="flex items-center gap-2 ml-auto">
           <button
+            onClick={handleToggleShield}
+            title={
+              !shieldPref
+                ? 'Ad Shield preference: OFF. Click to enable.'
+                : SANDBOX_OK[selectedServer.id]
+                  ? 'Ad Shield active on this server. Click to disable.'
+                  : `${selectedServer.name} does not support the Ad Shield. Try another server.`
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              shieldActive
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+            }`}
+          >
+            {shieldActive ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <ShieldOff className="w-3.5 h-3.5 text-amber-400" />
+            )}
+            <span>{shieldActive ? 'Shield ON' : 'Shield OFF'}</span>
+          </button>
+
+          <button
             onClick={handleReload}
             title="Reload Video Player"
             className="p-2 rounded-xl bg-[#151a26] text-zinc-400 hover:text-white hover:bg-[#1d2435] border border-zinc-700/60 transition-colors"
@@ -155,10 +250,12 @@ export default function VideoPlayer({
 
         {/* Video Embed Iframe */}
         <iframe
-          key={`${iframeKey}-${embedUrl}`}
+          key={`${iframeKey}-${embedUrl}-${sandboxEnabled ? 'shield' : 'raw'}`}
           src={embedUrl}
           title={title ? `${title} Player` : 'Video Player'}
           onLoad={handleIframeLoad}
+          sandbox={sandboxEnabled ? SANDBOX : undefined}
+          referrerPolicy={referrerPolicy}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
           allowFullScreen
           className="absolute inset-0 w-full h-full border-0"
@@ -170,7 +267,7 @@ export default function VideoPlayer({
         <Zap className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
           <strong className="text-white font-semibold">TomocoTV Tip: </strong>
-          If a server is buffering or slow, click another server above (VidAPI, VidLink, VidSrc, EmbedSu). Subtitles and audio tracks can be selected directly inside the player settings.
+          Ad Shield blocks programmatic redirects on supported servers. If a server refuses to load or shows a sandbox warning, toggle <strong className="text-emerald-300">Shield</strong> off or switch to another server above.
         </div>
       </div>
     </div>
